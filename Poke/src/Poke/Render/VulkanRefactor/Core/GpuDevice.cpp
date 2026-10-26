@@ -1209,7 +1209,7 @@ void GpuDevice::DestroyPipeline(PipelineHandle pipeline)
     if (pipeline.index < m_pipelines.m_poolSize)
     {
         m_resourceDeletionQueue.push_back({ResourceDeletionType::Pipeline, pipeline.index, m_currentFrame});
-        Pipeline* vPipeline = AccessPipeline(pipeline);
+        Pipeline *vPipeline = AccessPipeline(pipeline);
         DestroyShaderState(vPipeline->shaderState);
     }
     else
@@ -1261,9 +1261,19 @@ Texture *GpuDevice::AccessTexture(TextureHandle handle)
     return reinterpret_cast<Texture *>(m_textures.AccessResource(handle.index));
 }
 
+const Texture *GpuDevice::AccessTexture(TextureHandle handle) const
+{
+    return reinterpret_cast<const Texture *>(m_textures.AccessResource(handle.index));
+}
+
 Buffer *GpuDevice::AccessBuffer(BufferHandle handle)
 {
     return reinterpret_cast<Buffer *>(m_buffers.AccessResource(handle.index));
+}
+
+const Buffer *GpuDevice::AccessBuffer(BufferHandle handle) const
+{
+    return reinterpret_cast<const Buffer *>(m_buffers.AccessResource(handle.index));
 }
 
 Pipeline *GpuDevice::AccessPipeline(PipelineHandle handle)
@@ -1271,9 +1281,19 @@ Pipeline *GpuDevice::AccessPipeline(PipelineHandle handle)
     return reinterpret_cast<Pipeline *>(m_pipelines.AccessResource(handle.index));
 }
 
+const Pipeline *GpuDevice::AccessPipeline(PipelineHandle handle) const
+{
+    return reinterpret_cast<const Pipeline *>(m_pipelines.AccessResource(handle.index));
+}
+
 ShaderState *GpuDevice::AccessShaderState(ShaderStateHandle handle)
 {
     return reinterpret_cast<ShaderState *>(m_shaders.AccessResource(handle.index));
+}
+
+const ShaderState *GpuDevice::AccessShaderState(ShaderStateHandle handle) const
+{
+    return reinterpret_cast<const ShaderState *>(m_shaders.AccessResource(handle.index));
 }
 
 Sampler *GpuDevice::AccessSampler(SamplerHandle handle)
@@ -1281,9 +1301,19 @@ Sampler *GpuDevice::AccessSampler(SamplerHandle handle)
     return reinterpret_cast<Sampler *>(m_samplers.AccessResource(handle.index));
 }
 
+const Sampler *GpuDevice::AccessSampler(SamplerHandle handle) const
+{
+    return reinterpret_cast<const Sampler *>(m_samplers.AccessResource(handle.index));
+}
+
 DescriptorSetLayout *GpuDevice::AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle)
 {
     return reinterpret_cast<DescriptorSetLayout *>(m_descriptorSetLayouts.AccessResource(handle.index));
+}
+
+const DescriptorSetLayout *GpuDevice::AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle) const
+{
+    return reinterpret_cast<const DescriptorSetLayout *>(m_descriptorSetLayouts.AccessResource(handle.index));
 }
 
 DescriptorSet *GpuDevice::AccessDescriptorSet(DescriptorSetHandle handle)
@@ -1291,9 +1321,33 @@ DescriptorSet *GpuDevice::AccessDescriptorSet(DescriptorSetHandle handle)
     return reinterpret_cast<DescriptorSet *>(m_descriptorSets.AccessResource(handle.index));
 }
 
+const DescriptorSet *GpuDevice::AccessDescriptorSet(DescriptorSetHandle handle) const
+{
+    return reinterpret_cast<const DescriptorSet *>(m_descriptorSets.AccessResource(handle.index));
+}
+
 RenderPass *GpuDevice::AccessRenderPass(RenderPassHandle handle)
 {
     return reinterpret_cast<RenderPass *>(m_renderPasses.AccessResource(handle.index));
+}
+
+const RenderPass *GpuDevice::AccessRenderPass(RenderPassHandle handle) const
+{
+    return reinterpret_cast<const RenderPass *>(m_renderPasses.AccessResource(handle.index));
+}
+
+void GpuDevice::QueryBuffer(BufferHandle buffer, BufferDescription &description) const
+{
+    if (buffer.index != k_invalidIndex)
+    {
+        const Buffer *vBuffer = AccessBuffer(buffer);
+        description.name = vBuffer->name;
+        description.size = vBuffer->size;
+        description.typeFlags = vBuffer->typeFlags;
+        description.usage = vBuffer->usage;
+        description.parentHandle = vBuffer->parentHandle;
+        description.nativeHandle = (void *)&vBuffer->buffer;
+    }
 }
 
 void GpuDevice::DestroyBufferInstant(ResourceHandle buffer)

@@ -82,22 +82,30 @@ namespace Poke
 
         // Access resources
         ShaderState *AccessShaderState(ShaderStateHandle handle);
+        const ShaderState *AccessShaderState(ShaderStateHandle handle) const;
         Texture *AccessTexture(TextureHandle handle);
+        const Texture *AccessTexture(TextureHandle handle) const;
         Buffer *AccessBuffer(BufferHandle handle);
-        Pipeline *AccessPipeline(PipelineHandle handle);
-        Sampler *AccessSampler(SamplerHandle handle);
+        const Buffer *AccessBuffer(BufferHandle handle) const;
         DescriptorSetLayout *AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle);
+        const DescriptorSetLayout *AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle) const;
         DescriptorSet *AccessDescriptorSet(DescriptorSetHandle handle);
+        const DescriptorSet *AccessDescriptorSet(DescriptorSetHandle handle) const;
         RenderPass *AccessRenderPass(RenderPassHandle handle);
+        const RenderPass *AccessRenderPass(RenderPassHandle handle) const;
+        Sampler *AccessSampler(SamplerHandle handle);
+        const Sampler *AccessSampler(SamplerHandle handle) const;
+        Pipeline *AccessPipeline(PipelineHandle handle);
+        const Pipeline *AccessPipeline(PipelineHandle handle) const;
 
         // Describe resources
-        void QueryBuffer(BufferHandle handle, BufferDescription &description) const;
-        void QueryTexture(TextureHandle handle, TextureDescription &description) const;
-        void QuerySampler(SamplerHandle handle, SamplerDescription &description) const;
-        void QueryShaderState(ShaderStateHandle handle, ShaderStateDescription &description) const;
-        void QueryDescriptorSetLayout(DescriptorSetLayoutHandle handle, DescriptorSetLayoutDescription &description) const;
-        void QueryDescriptorSet(DescriptorSetHandle handle, DescriptorSetDescription &description) const;
-        void QueryPipeline(PipelineHandle handle, PipelineDescription &description) const;
+        void QueryBuffer(BufferHandle buffer, BufferDescription &description) const;
+        void QueryTexture(TextureHandle texture, TextureDescription &description) const;
+        void QuerySampler(SamplerHandle sampler, SamplerDescription &description) const;
+        void QueryShaderState(ShaderStateHandle shaderState, ShaderStateDescription &description) const;
+        void QueryDescriptorSetLayout(DescriptorSetLayoutHandle setLayout, DescriptorSetLayoutDescription &description) const;
+        void QueryDescriptorSet(DescriptorSetHandle set, DescriptorSetDescription &description) const;
+        void QueryPipeline(PipelineHandle pipeline, PipelineDescription &description) const;
 
         // Update resources
         void UpdateDescriptorSet(DescriptorSetHandle set);
