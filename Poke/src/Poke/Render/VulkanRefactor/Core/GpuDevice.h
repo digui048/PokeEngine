@@ -102,7 +102,6 @@ namespace Poke
         void QueryBuffer(BufferHandle buffer, BufferDescription &description) const;
         void QueryTexture(TextureHandle texture, TextureDescription &description) const;
         void QuerySampler(SamplerHandle sampler, SamplerDescription &description) const;
-        void QueryShaderState(ShaderStateHandle shaderState, ShaderStateDescription &description) const;
         void QueryDescriptorSetLayout(DescriptorSetLayoutHandle setLayout, DescriptorSetLayoutDescription &description) const;
         void QueryDescriptorSet(DescriptorSetHandle set, DescriptorSetDescription &description) const;
         void QueryPipeline(PipelineHandle pipeline, PipelineDescription &description) const;

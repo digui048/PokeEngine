@@ -1350,6 +1350,73 @@ void GpuDevice::QueryBuffer(BufferHandle buffer, BufferDescription &description)
     }
 }
 
+void GpuDevice::QueryTexture(TextureHandle texture, TextureDescription &description) const
+{
+    if (texture.index != k_invalidIndex)
+    {
+        const Texture *vTexture = AccessTexture(texture);
+        description.name = vTexture->name;
+        description.width = vTexture->width;
+        description.height = vTexture->height;
+        description.depth = vTexture->depth;
+        description.format = vTexture->format;
+        description.mipmaps = vTexture->mipmaps;
+        description.type = vTexture->type;
+        description.renderTarget = (vTexture->flags & TextureFlags::RenderTargetMask) == TextureFlags::RenderTargetMask;
+        description.computeAccess = (vTexture->flags & TextureFlags::ComputeMask) == TextureFlags::ComputeMask;
+        description.nativeHandle = (void *)&vTexture->image;
+    }
+}
+
+void GpuDevice::QuerySampler(SamplerHandle sampler, SamplerDescription &description) const
+{
+    if (sampler.index != k_invalidIndex)
+    {
+        const Sampler *vSampler = AccessSampler(sampler);
+        description.name = vSampler->name;
+        description.addressU = vSampler->addressU;
+        description.addressV = vSampler->addressV;
+        description.addressW = vSampler->addressW;
+        description.minFilter = vSampler->minFilter;
+        description.magFilter = vSampler->magFilter;
+        description.mipmapMode = vSampler->mipmapMode;
+    }
+}
+
+void GpuDevice::QueryDescriptorSetLayout(DescriptorSetLayoutHandle setLayout, DescriptorSetLayoutDescription &description) const
+{
+    if (setLayout.index != k_invalidIndex)
+    {
+        const DescriptorSetLayout *vSetLayout = AccessDescriptorSetLayout(setLayout);
+        const uint32_t numBindings = vSetLayout->numBindings;
+        for (size_t i = 0; i < numBindings; ++i)
+        {
+            description.bindings[i].type = vSetLayout->bindings[i].type;
+            description.bindings[i].name = vSetLayout->bindings[i].name;
+        }
+
+        description.activeBindingsCount = vSetLayout->numBindings;
+    }
+}
+
+void GpuDevice::QueryDescriptorSet(DescriptorSetHandle set, DescriptorSetDescription &description) const
+{
+    if (set.index != k_invalidIndex)
+    {
+        const DescriptorSet *vSet = AccessDescriptorSet(set);
+        description.activeResourcesCount = vSet->resourceCount;
+    }
+}
+
+void GpuDevice::QueryPipeline(PipelineHandle pipeline, PipelineDescription &description) const
+{
+    if (pipeline.index != k_invalidIndex)
+    {
+        const Pipeline *vPipeline = AccessPipeline(pipeline);
+        description.shader = vPipeline->shaderState;
+    }
+}
+
 void GpuDevice::DestroyBufferInstant(ResourceHandle buffer)
 {
     Buffer *vBuffer = reinterpret_cast<Buffer *>(m_buffers.AccessResource(buffer));
