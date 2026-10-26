@@ -1178,7 +1178,200 @@ DescriptorSetHandle GpuDevice::CreateDescriptorSet(const DescriptorSetCreation &
     return handle;
 }
 
+RenderPassHandle GpuDevice::CreateRenderPass(const RenderPassCreation &creation)
+{
+    return RenderPassHandle();
+}
+
 ShaderStateHandle GpuDevice::CreateShaderState(const ShaderStateCreation &creation)
 {
     return ShaderStateHandle();
+}
+
+void GpuDevice::DestroyBuffer(BufferHandle buffer)
+{
+    if (buffer.index < m_buffers.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::Buffer, buffer.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid buffer handle {0} for destruction", buffer.index);
+}
+
+void GpuDevice::DestroyTexture(TextureHandle texture)
+{
+    if (texture.index < m_textures.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::Texture, texture.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid texture handle {0} for destruction", texture.index);
+}
+
+void GpuDevice::DestroyPipeline(PipelineHandle pipeline)
+{
+    if (pipeline.index < m_pipelines.m_poolSize)
+    {
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::Pipeline, pipeline.index, m_currentFrame});
+        Pipeline* vPipeline = AccessPipeline(pipeline);
+        DestroyShaderState(vPipeline->shaderState);
+    }
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid pipeline handle {0} for destruction", pipeline.index);
+}
+
+void GpuDevice::DestroyShaderState(ShaderStateHandle shaderState)
+{
+    if (shaderState.index < m_shaders.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::ShaderState, shaderState.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid shader state handle {0} for destruction", shaderState.index);
+}
+
+void GpuDevice::DestroySampler(SamplerHandle sampler)
+{
+    if (sampler.index < m_samplers.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::Sampler, sampler.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid sampler handle {0} for destruction", sampler.index);
+}
+
+void GpuDevice::DestroyDescriptorSetLayout(DescriptorSetLayoutHandle descriptorSetLayout)
+{
+    if (descriptorSetLayout.index < m_descriptorSetLayouts.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::DescriptorSetLayout, descriptorSetLayout.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid descriptor set layout handle {0} for destruction", descriptorSetLayout.index);
+}
+
+void GpuDevice::DestroyDescriptorSet(DescriptorSetHandle descriptorSet)
+{
+    if (descriptorSet.index < m_descriptorSets.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::DescriptorSet, descriptorSet.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid descriptor set handle {0} for destruction", descriptorSet.index);
+}
+
+void GpuDevice::DestroyRenderPass(RenderPassHandle renderPass)
+{
+    if (renderPass.index < m_renderPasses.m_poolSize)
+        m_resourceDeletionQueue.push_back({ResourceDeletionType::RenderPass, renderPass.index, m_currentFrame});
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid render pass handle {0} for destruction", renderPass.index);
+}
+
+Texture *GpuDevice::AccessTexture(TextureHandle handle)
+{
+    return reinterpret_cast<Texture *>(m_textures.AccessResource(handle.index));
+}
+
+Buffer *GpuDevice::AccessBuffer(BufferHandle handle)
+{
+    return reinterpret_cast<Buffer *>(m_buffers.AccessResource(handle.index));
+}
+
+Pipeline *GpuDevice::AccessPipeline(PipelineHandle handle)
+{
+    return reinterpret_cast<Pipeline *>(m_pipelines.AccessResource(handle.index));
+}
+
+ShaderState *GpuDevice::AccessShaderState(ShaderStateHandle handle)
+{
+    return reinterpret_cast<ShaderState *>(m_shaders.AccessResource(handle.index));
+}
+
+Sampler *GpuDevice::AccessSampler(SamplerHandle handle)
+{
+    return reinterpret_cast<Sampler *>(m_samplers.AccessResource(handle.index));
+}
+
+DescriptorSetLayout *GpuDevice::AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle)
+{
+    return reinterpret_cast<DescriptorSetLayout *>(m_descriptorSetLayouts.AccessResource(handle.index));
+}
+
+DescriptorSet *GpuDevice::AccessDescriptorSet(DescriptorSetHandle handle)
+{
+    return reinterpret_cast<DescriptorSet *>(m_descriptorSets.AccessResource(handle.index));
+}
+
+RenderPass *GpuDevice::AccessRenderPass(RenderPassHandle handle)
+{
+    return reinterpret_cast<RenderPass *>(m_renderPasses.AccessResource(handle.index));
+}
+
+void GpuDevice::DestroyBufferInstant(ResourceHandle buffer)
+{
+    Buffer *vBuffer = reinterpret_cast<Buffer *>(m_buffers.AccessResource(buffer));
+    if (vBuffer && vBuffer->parentHandle.index == k_invalidBuffer.index)
+        vmaDestroyBuffer(m_vmaAllocator, vBuffer->buffer, vBuffer->allocation);
+    m_buffers.ReleaseResource(buffer);
+}
+
+void GpuDevice::DestroyTextureInstant(ResourceHandle texture)
+{
+    Texture *vTexture = reinterpret_cast<Texture *>(m_textures.AccessResource(texture));
+    if (vTexture)
+    {
+        vkDestroyImageView(m_vulkanDevice, vTexture->view, m_vulkanAllocationCallbacks);
+        vmaDestroyImage(m_vmaAllocator, vTexture->image, vTexture->allocation);
+    }
+    m_textures.ReleaseResource(texture);
+}
+
+void GpuDevice::DestroyPipelineInstant(ResourceHandle pipeline)
+{
+    Pipeline *vPipeline = reinterpret_cast<Pipeline *>(m_pipelines.AccessResource(pipeline));
+    if (vPipeline)
+    {
+        vkDestroyPipeline(m_vulkanDevice, vPipeline->pipeline, m_vulkanAllocationCallbacks);
+        vkDestroyPipelineLayout(m_vulkanDevice, vPipeline->pipelineLayout, m_vulkanAllocationCallbacks);
+    }
+    m_pipelines.ReleaseResource(pipeline);
+}
+
+void GpuDevice::DestroyRenderPassInstant(ResourceHandle renderPass)
+{
+    RenderPass *vRenderPass = reinterpret_cast<RenderPass *>(m_renderPasses.AccessResource(renderPass));
+    if (vRenderPass)
+    {
+        if (vRenderPass->renderTargetCount)
+            vkDestroyRenderPass(m_vulkanDevice, vRenderPass->renderPass, m_vulkanAllocationCallbacks);
+    }
+    m_renderPasses.ReleaseResource(renderPass);
+}
+
+void GpuDevice::DestroyShaderStateInstant(ResourceHandle shaderState)
+{
+    ShaderState *vShaderState = reinterpret_cast<ShaderState *>(m_shaders.AccessResource(shaderState));
+    if (vShaderState)
+    {
+        for (uint32_t i = 0; i < vShaderState->activeShaders; ++i)
+            vkDestroyShaderModule(m_vulkanDevice, vShaderState->stageInfos[i].module, m_vulkanAllocationCallbacks);
+    }
+    m_shaders.ReleaseResource(shaderState);
+}
+
+void GpuDevice::DestroyDescriptorSetLayoutInstant(ResourceHandle descriptorSetLayout)
+{
+    DescriptorSetLayout *vDescriptorSetLayout = reinterpret_cast<DescriptorSetLayout *>(m_descriptorSetLayouts.AccessResource(descriptorSetLayout));
+    if (vDescriptorSetLayout)
+    {
+        vkDestroyDescriptorSetLayout(m_vulkanDevice, vDescriptorSetLayout->layout, m_vulkanAllocationCallbacks);
+    }
+    m_descriptorSetLayouts.ReleaseResource(descriptorSetLayout);
+}
+
+void GpuDevice::DestroyDescriptorSetInstant(ResourceHandle descriptorSet)
+{
+    DescriptorSet *vDescriptorSet = reinterpret_cast<DescriptorSet *>(m_descriptorSets.AccessResource(descriptorSet));
+    if (vDescriptorSet)
+    {
+        vkFreeDescriptorSets(m_vulkanDevice, m_vulkanDescriptorPool, 1, &vDescriptorSet->set);
+    }
+    m_descriptorSets.ReleaseResource(descriptorSet);
+}
+
+void GpuDevice::DestroySamplerImmediate(ResourceHandle sampler)
+{
+    Sampler *vSampler = reinterpret_cast<Sampler *>(m_samplers.AccessResource(sampler));
+    if (vSampler)
+        vkDestroySampler(m_vulkanDevice, vSampler->sampler, m_vulkanAllocationCallbacks);
+    m_samplers.ReleaseResource(sampler);
 }

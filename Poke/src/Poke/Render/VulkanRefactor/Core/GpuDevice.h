@@ -82,28 +82,13 @@ namespace Poke
 
         // Access resources
         ShaderState *AccessShaderState(ShaderStateHandle handle);
-        const ShaderState *AccessShaderState(ShaderStateHandle handle) const;
-
         Texture *AccessTexture(TextureHandle handle);
-        const Texture *AccessTexture(TextureHandle handle) const;
-
         Buffer *AccessBuffer(BufferHandle handle);
-        const Buffer *AccessBuffer(BufferHandle handle) const;
-
         Pipeline *AccessPipeline(PipelineHandle handle);
-        const Pipeline *AccessPipeline(PipelineHandle handle) const;
-
         Sampler *AccessSampler(SamplerHandle handle);
-        const Sampler *AccessSampler(SamplerHandle handle) const;
-
         DescriptorSetLayout *AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle);
-        const DescriptorSetLayout *AccessDescriptorSetLayout(DescriptorSetLayoutHandle handle) const;
-
         DescriptorSet *AccessDescriptorSet(DescriptorSetHandle handle);
-        const DescriptorSet *AccessDescriptorSet(DescriptorSetHandle handle) const;
-
         RenderPass *AccessRenderPass(RenderPassHandle handle);
-        const RenderPass *AccessRenderPass(RenderPassHandle handle) const;
 
         // Describe resources
         void QueryBuffer(BufferHandle handle, BufferDescription &description) const;
@@ -151,15 +136,14 @@ namespace Poke
         void ProcessDeferredDeletions(uint32_t frameIndex);
 
         // Instant destruction
-        void DestroyAllResources();
-        void DestroyBufferInstant(uint32_t index);
-        void DestroyTextureInstant(uint32_t index);
-        void DestroySamplerImmediate(uint32_t index);
-        void DestroyShaderStateInstant(uint32_t index);
-        void DestroyDescriptorSetLayoutInstant(uint32_t index);
-        void DestroyDescriptorSetInstant(uint32_t index);
-        void DestroyPipelineInstant(uint32_t index);
-        void DestroyRenderPassInstant(uint32_t index);
+        void DestroyBufferInstant(ResourceHandle buffer);
+        void DestroyTextureInstant(ResourceHandle texture);
+        void DestroySamplerImmediate(ResourceHandle sampler);
+        void DestroyShaderStateInstant(ResourceHandle shaderState);
+        void DestroyDescriptorSetLayoutInstant(ResourceHandle descriptorSetLayout);
+        void DestroyDescriptorSetInstant(ResourceHandle descriptorSet);
+        void DestroyPipelineInstant(ResourceHandle pipeline);
+        void DestroyRenderPassInstant(ResourceHandle renderPass);
 
         // Vulkan helpers
         bool FindQueueFamily(VkPhysicalDevice device);
