@@ -111,9 +111,14 @@ namespace Poke
         void LinkTextureSampler(TextureHandle texture, SamplerHandle sampler);
         void ResizeOutputTextures(RenderPassHandle renderPass, uint16_t width, uint16_t height);
 
+        // Advance frame counters
+        void AdvanceFrameCounters();
+
         // Buffer Mapping
-        void *MapBuffer(MapBufferParameters& handle);
-        void UnmapBuffer(MapBufferParameters& handle);
+        void *MapBuffer(MapBufferParameters &handle);
+        void UnmapBuffer(MapBufferParameters &handle);
+        void *DynamicAllocate(uint32_t size);
+        void SetBufferGlobalOffset(BufferHandle buffer, uint32_t offset);
 
         // Rendering
         void NewFrame();
@@ -137,6 +142,10 @@ namespace Poke
         uint32_t GetVulkanQueueFamily() const { return m_vulkanQueueFamily; };
         VkAllocationCallbacks *GetVulkanAllocationCallbacks() const { return m_vulkanAllocationCallbacks; }
 
+        // Markers
+        void PushMarker(VkCommandBuffer commandBuffer, const char *name);
+        void PopMarker(VkCommandBuffer commandBuffer);
+
     private:
         // Deferred destruction
         void QueueDeletion(ResourceUpdate type, uint32_t resourceIndex);
@@ -154,8 +163,8 @@ namespace Poke
 
         // Vulkan helpers
         bool FindQueueFamily(VkPhysicalDevice device);
-        void CreateInstance(const DeviceCreation& creation);
-        void CreateSurface(const DeviceCreation& creation);
+        void CreateInstance(const DeviceCreation &creation);
+        void CreateSurface(const DeviceCreation &creation);
         void SelectPhysicalDevice();
         void CreateLogicalDevice();
         void CreateDescriptorPool();
@@ -165,11 +174,12 @@ namespace Poke
         void CreateSwapchain();
         void DestroySwapchain();
         void ResizeSwapchain();
-        VkRenderPass GetVulkanRenderPass(const RenderPassOutput &output, const char *name);
 
-        // Command buffer helpers
-        void CreateCommandPools();
-        void DestroyCommandPools();
+        // Render pass helpers
+        VkRenderPass GetVulkanRenderPass(const RenderPassOutput &output, const char *name);
+        const RenderPassOutput &GetRenderPassOutput(RenderPassHandle renderPass) const;
+
+        // Process descriptor set updates
         void ProcessDescriptorSetUpdates();
 
     private:

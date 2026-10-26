@@ -18,7 +18,7 @@ PFN_vkSetDebugUtilsObjectNameEXT pfnSetDebugUtilsObjectNameEXT;
 PFN_vkCmdBeginDebugUtilsLabelEXT pfnCmdBeginDebugUtilsLabelEXT;
 PFN_vkCmdEndDebugUtilsLabelEXT pfnCmdEndDebugUtilsLabelEXT;
 
-static std::unordered_map<uint64_t, VkRenderPass> s_renderPassCache;
+static std::unordered_map<RenderPassOutput, VkRenderPass> s_renderPassCache;
 static CommandBufferRing s_commandBufferRing;
 
 static size_t s_uboAlignment = 256;
@@ -454,7 +454,7 @@ void GpuDevice::Shutdown()
         }
     }
 
-    std::unordered_map<uint64_t, VkRenderPass>::iterator it = s_renderPassCache.begin();
+    std::unordered_map<RenderPassOutput, VkRenderPass>::iterator it = s_renderPassCache.begin();
     while (it != s_renderPassCache.end())
     {
         VkRenderPass renderPass = it->second;
@@ -1417,6 +1417,33 @@ void GpuDevice::QueryPipeline(PipelineHandle pipeline, PipelineDescription &desc
     }
 }
 
+void GpuDevice::UpdateDescriptorSet(DescriptorSetHandle set)
+{
+    if (set.index < m_descriptorSets.m_poolSize)
+    {
+        DescriptorSetUpdate newUpdate = {set, m_currentFrame};
+        m_descriptorSetUpdates.push_back(newUpdate);
+    }
+    else
+        POKE_CORE_ERROR("[GpuDevice] Invalid descriptor set handle {0} for update", set.index);
+}
+
+void GpuDevice::PushMarker(VkCommandBuffer commandBuffer, const char *name)
+{
+    VkDebugUtilsLabelEXT label = {VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT};
+    label.pLabelName = name;
+    label.color[0] = 1.0f;
+    label.color[1] = 1.0f;
+    label.color[2] = 1.0f;
+    label.color[3] = 1.0f;
+    pfnCmdBeginDebugUtilsLabelEXT(commandBuffer, &label);
+}
+
+void GpuDevice::PopMarker(VkCommandBuffer commandBuffer)
+{
+    pfnCmdEndDebugUtilsLabelEXT(commandBuffer);
+}
+
 void GpuDevice::DestroyBufferInstant(ResourceHandle buffer)
 {
     Buffer *vBuffer = reinterpret_cast<Buffer *>(m_buffers.AccessResource(buffer));
@@ -1495,4 +1522,26 @@ void GpuDevice::DestroySamplerImmediate(ResourceHandle sampler)
     if (vSampler)
         vkDestroySampler(m_vulkanDevice, vSampler->sampler, m_vulkanAllocationCallbacks);
     m_samplers.ReleaseResource(sampler);
+}
+
+VkRenderPass GpuDevice::GetVulkanRenderPass(const RenderPassOutput &output, const char *name)
+{
+    if (s_renderPassCache.find(output) != s_renderPassCache.end())
+        return s_renderPassCache[output];
+
+    // else create a new render pass
+}
+
+const RenderPassOutput &GpuDevice::GetRenderPassOutput(RenderPassHandle renderPass) const
+{
+    const RenderPass *vRenderPass = AccessRenderPass(renderPass);
+    return vRenderPass->output;
+}
+
+void GpuDevice::AdvanceFrameCounters()
+{
+    m_previousFrame = m_currentFrame;
+    m_currentFrame = (m_currentFrame + 1) % m_vulkanSwapchainImageCount;
+
+    ++m_absoluteFrame;
 }
