@@ -7,6 +7,7 @@
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
+#include <glm/glm.hpp>
 
 namespace Poke
 {
@@ -16,7 +17,7 @@ namespace Poke
     public:
         MeshImporter() = delete;
 
-        static std::shared_ptr<Mesh> LoadMesh(aiMesh *mesh, AssetHandle handle);
+        static std::shared_ptr<Mesh> LoadMesh(aiMesh *mesh, AssetHandle handle, const glm::vec3 &baseColor = glm::vec3(1.0f));
     };
 }
 

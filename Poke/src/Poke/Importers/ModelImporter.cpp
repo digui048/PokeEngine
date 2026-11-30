@@ -26,7 +26,14 @@ AssetImportResult ModelImporter::LoadModel(const AssetMetaData &metadata)
     {
         uint64_t detID = GenerateSubUUID(static_cast<uint64_t>(metadata.handle), i);
         AssetHandle meshHandle = AssetHandle(detID);
-        std::shared_ptr<Mesh> mesh = MeshImporter::LoadMesh(scene->mMeshes[i], meshHandle);
+
+        glm::vec3 baseColor(1.0f);
+        aiColor4D diffuse;
+        const aiMaterial *material = scene->mMaterials[scene->mMeshes[i]->mMaterialIndex];
+        if (aiGetMaterialColor(material, AI_MATKEY_COLOR_DIFFUSE, &diffuse) == AI_SUCCESS)
+            baseColor = glm::vec3(diffuse.r, diffuse.g, diffuse.b);
+
+        std::shared_ptr<Mesh> mesh = MeshImporter::LoadMesh(scene->mMeshes[i], meshHandle, baseColor);
 
         if (!mesh)
         {

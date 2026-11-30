@@ -18,7 +18,7 @@ namespace std
 
 using namespace Poke;
 
-std::shared_ptr<Mesh> MeshImporter::LoadMesh(aiMesh *mesh, AssetHandle handle)
+std::shared_ptr<Mesh> MeshImporter::LoadMesh(aiMesh *mesh, AssetHandle handle, const glm::vec3 &baseColor)
 {
     std::vector<Vertex> vertices;
     std::vector<uint16_t> indices;
@@ -33,7 +33,12 @@ std::shared_ptr<Mesh> MeshImporter::LoadMesh(aiMesh *mesh, AssetHandle handle)
             Vertex vertex{};
 
             vertex.pos = {mesh->mVertices[index].x, mesh->mVertices[index].y, mesh->mVertices[index].z};
-            vertex.color = {1.0f, 1.0f, 1.0f};
+            vertex.color = baseColor;
+            if (mesh->HasVertexColors(0))
+            {
+                const aiColor4D &vc = mesh->mColors[0][index];
+                vertex.color *= glm::vec3(vc.r, vc.g, vc.b);
+            }
 
             if (mesh->mTextureCoords[0])
             {

@@ -25,6 +25,10 @@
 #include "Poke/Importers/MaterialImporter.h"
 
 #include "Poke/Scene/EditorCamera.h"
+#include "Poke/Scene/DemoCamera.h"
+#include "Poke/Core/Input.h"
+#include "Poke/Core/Log.h"
+
 #include "Poke/Scene/Scene.h"
 #include "Poke/Scene/Components/MeshRendererComponent.h"
 #include "Poke/Scene/Components/TransformComponent.h"
@@ -51,7 +55,7 @@ void EditorModule::OnInit()
         sceneHandle = m_assetManager->RegisterAsset(scenePath);
 
     std::shared_ptr<Scene> scene = std::static_pointer_cast<Scene>(m_assetManager->GetAsset(sceneHandle));
-    //m_scene = std::static_pointer_cast<Scene>(m_assetManager->GetAsset(sceneHandle));
+    // m_scene = std::static_pointer_cast<Scene>(m_assetManager->GetAsset(sceneHandle));
 
     if (!scene)
     {
@@ -83,39 +87,47 @@ void EditorModule::OnInit()
 
     m_materialS = MaterialImporter::LoadMaterial(m_textureS, m_defaultPipeline.get());
 
+    // if (scene->GetRoot() && scene->GetRoot()->GetChildren().empty())
+    // {
+    //     AssetHandle shibaHandle = m_assetManager->GetAssetHandle(m_projectDir / "Assets/shiba.fbx");
+    //     m_shibaEntity = scene->InstantiateModel(shibaHandle, "Shiba");
+
+    //     for (auto &child : m_shibaEntity->GetChildren())
+    //     {
+    //         if (auto *mesh = child->GetComponent<MeshRendererComponent>())
+    //         {
+    //             //mesh->SetMaterial(m_materialS);
+    //         }
+    //     }
+
+    //     m_assetManager->SaveScene(scene, scenePath);
+    // }
+
+    // for (auto &child : scene->GetRoot()->GetChildren())
+    // {
+    //     for (auto &child2 : child->GetChildren())
+    //     {
+    //         if (auto *mesh = child2->GetComponent<MeshRendererComponent>())
+    //         {
+    //             if (!mesh->GetMaterial())
+    //             {
+    //                 //mesh->SetMaterial(m_materialS);
+    //             }
+    //         }
+    //     }
+    // }
+
     if (scene->GetRoot() && scene->GetRoot()->GetChildren().empty())
     {
-        AssetHandle shibaHandle = m_assetManager->GetAssetHandle(m_projectDir / "Assets/shiba.fbx");
-        m_shibaEntity = scene->InstantiateModel(shibaHandle, "Shiba");
-
-        for (auto &child : m_shibaEntity->GetChildren())
-        {
-            if (auto *mesh = child->GetComponent<MeshRendererComponent>())
-            {
-                mesh->SetMaterial(m_materialS);
-            }
-        }
-
+        AssetHandle bridgeHandle = m_assetManager->GetAssetHandle(m_projectDir / "Assets/SkyarrowBridge.fbx");
+        m_shibaEntity = scene->InstantiateModel(bridgeHandle, "SkyarrowBridge");
         m_assetManager->SaveScene(scene, scenePath);
-    }
-
-    for (auto &child : scene->GetRoot()->GetChildren())
-    {
-        for (auto &child2 : child->GetChildren())
-        {
-            if (auto *mesh = child2->GetComponent<MeshRendererComponent>())
-            {
-                if (!mesh->GetMaterial())
-                {
-                    mesh->SetMaterial(m_materialS);
-                }
-            }
-        }
     }
 
     int w, h;
     Application::GetInstance().GetWindow()->GetWindowSize(w, h);
-    EditorCamera::Get().Init(w, h);
+    EditorCamera::Get().Init(w, h, glm::vec3(8.0f, 4.5f, 20.0f), 45.0f);
+    DemoCamera::Get().Init(w, h);
 }
 
 void EditorModule::OnUpdate(float dt)
@@ -131,11 +143,38 @@ void EditorModule::OnUpdate(float dt)
     if (auto activeScene = HierarchyInterface::GetActiveScene())
         activeScene->OnUpdate(dt);
 
-    EditorCamera::Get().OnUpdate(dt);
-
     int w, h;
     Application::GetInstance().GetWindow()->GetWindowSize(w, h);
+
+    DemoCamera &demo = DemoCamera::Get();
+
+    if (Input::IsKeyDown(SDL_SCANCODE_F5))
+    {
+        demo.SetPlaying(!demo.IsPlaying());
+        if (demo.IsPlaying())
+        {
+            Input::SetCursorMode(false);
+            demo.Restart();
+        }
+    }
+
+    if (demo.IsPlaying())
+    {
+        demo.Resize(w, h);
+        demo.Update(dt);
+        Renderer::UpdateCameraBuffer(demo.GetViewMatrix(), demo.GetProjectionMatrix());
+        return;
+    }
+
+    EditorCamera::Get().OnUpdate(dt);
     EditorCamera::Get().Resize(w, h);
+
+    if (Input::IsKeyDown(SDL_SCANCODE_P))
+    {
+        const glm::vec3 &p = EditorCamera::Get().GetPosition();
+        const glm::vec3 &f = EditorCamera::Get().GetFocalPoint();
+        POKE_CORE_INFO("{{ T, {{{:.1f}f, {:.1f}f, {:.1f}f}}, {{{:.1f}f, {:.1f}f, {:.1f}f}}, 40.0f}},",p.x, p.y, p.z, f.x, f.y, f.z);
+    }
 
     Renderer::UpdateCameraBuffer(EditorCamera::Get().GetViewMatrix(), EditorCamera::Get().GetProjectionMatrix());
 }
@@ -160,9 +199,9 @@ void EditorModule::OnShutdown()
         interface->OnShutdown();
     }
     m_Interfaces.clear();
-    
+
     HierarchyInterface::SetActiveScene(nullptr);
-    
+
     m_textureS.reset();
     m_materialS.reset();
     m_defaultPipeline.reset();
