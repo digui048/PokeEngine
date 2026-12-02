@@ -67,39 +67,3 @@ VertexInputCreation &VertexInputCreation::AddVertexAttribute(const VertexAttribu
     attributes[attributeCount++] = attribute;
     return *this;
 }
-
-RenderPassOutput &RenderPassOutput::Reset()
-{
-    colorFormatCount = 0;
-    for (uint32_t i = 0; i < kMaxImageOutputs; ++i)
-    {
-        colorFormats[i] = VK_FORMAT_UNDEFINED;
-    }
-    depthStencilFormat = VK_FORMAT_UNDEFINED;
-    colorOperation = RenderPassOperation::DontCare;
-    depthOperation = RenderPassOperation::DontCare;
-    stencilOperation = RenderPassOperation::DontCare;
-
-    return *this;
-}
-
-RenderPassOutput &RenderPassOutput::SetColor(VkFormat format)
-{
-    colorFormats[colorFormatCount++] = format;
-    return *this;
-}
-
-RenderPassOutput &RenderPassOutput::SetDepthStencil(VkFormat format)
-{
-    depthStencilFormat = format;
-    return *this;
-}
-
-RenderPassOutput &RenderPassOutput::SetOperations(RenderPassOperation::Enum operation, RenderPassOperation::Enum depthOperation, RenderPassOperation::Enum stencilOperation)
-{
-    colorOperation = operation;
-    depthOperation = depthOperation;
-    stencilOperation = stencilOperation;
-    
-    return *this;
-}

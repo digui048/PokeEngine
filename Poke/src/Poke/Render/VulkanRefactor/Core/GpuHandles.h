@@ -6,79 +6,55 @@
 namespace Poke
 {
     using ResourceHandle = uint32_t;
-
-    static constexpr uint32_t k_invalidResourceIndex = 0xffffffff;
-    inline constexpr ResourceHandle InvalidResource = 0xffffffff;
-    static constexpr ResourceHandle k_invalidIndex = InvalidResource;
+    inline constexpr ResourceHandle k_invalidIndex = 0xffffffff;
 
     inline bool IsValid(ResourceHandle index)
     {
-        return index != InvalidResource;
+        return index != k_invalidIndex;
     }
 
     struct BufferHandle
     {
-        ResourceHandle index = InvalidResource;
+        ResourceHandle index = k_invalidIndex;
     };
 
     struct TextureHandle
     {
-        ResourceHandle index = InvalidResource;
-    };
-
-    struct ShaderHandle
-    {
-        ResourceHandle index = InvalidResource;
+        ResourceHandle index = k_invalidIndex;
     };
 
     struct SamplerHandle
     {
-        ResourceHandle index = InvalidResource;
-    };
-
-    struct DescriptorSetHandle
-    {
-        ResourceHandle index = InvalidResource;
-    };
-
-    struct DescriptorSetLayoutHandle
-    {
-        ResourceHandle index = InvalidResource;
-    };
-
-    struct PipelineHandle
-    {
-        ResourceHandle index = InvalidResource;
-    };
-
-    struct RenderPassHandle
-    {
-        ResourceHandle index = InvalidResource;
+        ResourceHandle index = k_invalidIndex;
     };
 
     struct ShaderStateHandle
     {
-        ResourceHandle index = InvalidResource;
+        ResourceHandle index = k_invalidIndex;
     };
 
-    static BufferHandle k_invalidBuffer{k_invalidIndex};
-    static TextureHandle k_invalidTexture{k_invalidIndex};
-    static ShaderStateHandle k_invalidShader{k_invalidIndex};
-    static SamplerHandle k_invalidSampler{k_invalidIndex};
-    static DescriptorSetLayoutHandle k_invalidLayout{k_invalidIndex};
-    static DescriptorSetHandle k_invalidSet{k_invalidIndex};
-    static PipelineHandle k_invalidPipeline{k_invalidIndex};
-    static RenderPassHandle k_invalidPass{k_invalidIndex};
+    struct DescriptorSetHandle
+    {
+        ResourceHandle index = k_invalidIndex;
+    };
 
-    inline bool IsValid(BufferHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(TextureHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(ShaderHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(SamplerHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(DescriptorSetHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(DescriptorSetLayoutHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(PipelineHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(RenderPassHandle handle) { return IsValid(handle.index); }
-    inline bool IsValid(ShaderStateHandle handle) { return IsValid(handle.index); }
+    struct DescriptorSetLayoutHandle
+    {
+        ResourceHandle index = k_invalidIndex;
+    };
+
+    struct PipelineHandle
+    {
+        ResourceHandle index = k_invalidIndex;
+    };
+
+    struct RenderPassHandle
+    {
+        ResourceHandle index = k_invalidIndex;
+    };
+
+    template <typename THandle>
+    inline bool IsValid(THandle handle) { return handle.index != k_invalidIndex; }
 }
 
 #endif

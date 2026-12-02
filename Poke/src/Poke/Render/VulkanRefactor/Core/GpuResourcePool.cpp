@@ -1,11 +1,7 @@
 #include "GpuResourcePool.h"
+#include "GpuHandles.h"
 
 using namespace Poke;
-
-namespace Poke
-{
-    static const uint32_t InvalidResource = 0xffffffff;
-}
 
 void ResourcePool::Init(uint32_t poolSize, uint32_t resourceSize)
 {
@@ -44,7 +40,7 @@ uint32_t ResourcePool::ObtainResource()
         return index;
     }
 
-    return -1;
+    return k_invalidIndex;
 }
 
 void ResourcePool::ReleaseResource(uint32_t index)
@@ -66,14 +62,14 @@ void ResourcePool::FreeAllResources()
 
 void *ResourcePool::AccessResource(uint32_t index)
 {
-    if (index != InvalidResource)
+    if (index != k_invalidIndex)
         return &m_memory[index * m_resourceSize];
     return nullptr;
 }
 
 const void *ResourcePool::AccessResource(uint32_t index) const
 {
-    if (index != InvalidResource)
+    if (index != k_invalidIndex)
         return &m_memory[index * m_resourceSize];
     return nullptr;
 }

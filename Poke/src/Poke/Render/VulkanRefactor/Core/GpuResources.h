@@ -10,14 +10,6 @@
 
 namespace Poke
 {
-    struct Rect2D
-    {
-        float x = 0.0f;
-        float y = 0.0f;
-        float width = 0.0f;
-        float height = 0.0f;
-    };
-
     struct Rect2DInt
     {
         int16_t x = 0;
@@ -33,38 +25,11 @@ namespace Poke
         float maxDepth = 1.0f;
     };
 
-    struct ViewportState
-    {
-        uint32_t viewportCount = 0;
-        uint32_t scissorCount = 0;
-
-        Viewport *viewports = nullptr;
-        Rect2DInt *scissors = nullptr;
-    };
-
-    struct StencilOpState
-    {
-        VkStencilOp fail = VK_STENCIL_OP_KEEP;
-        VkStencilOp pass = VK_STENCIL_OP_KEEP;
-        VkStencilOp depthFail = VK_STENCIL_OP_KEEP;
-        VkCompareOp compare = VK_COMPARE_OP_ALWAYS;
-        uint32_t compareMask = 0xff;
-        uint32_t writeMask = 0xff;
-        uint32_t reference = 0xff;
-    };
-
     struct DepthStencilCreation
     {
-        StencilOpState front;
-        StencilOpState back;
         VkCompareOp depthCompare = VK_COMPARE_OP_ALWAYS;
-
-        uint8_t depthEnable : 1;
-        uint8_t depthWriteEnable : 1;
-        uint8_t stencilEnable : 1;
-        uint8_t pad : 5;
-
-        DepthStencilCreation() : depthEnable(0), depthWriteEnable(0), stencilEnable(0), pad(0) {}
+        bool depthEnable = false;
+        bool depthWriteEnable = false;
 
         DepthStencilCreation &SetDepth(bool write, VkCompareOp comparisonTest);
     };
@@ -134,22 +99,6 @@ namespace Poke
         VertexInputCreation &Reset();
         VertexInputCreation &AddVertexStream(const VertexStream &stream);
         VertexInputCreation &AddVertexAttribute(const VertexAttribute &attribute);
-    };
-
-    struct RenderPassOutput
-    {
-        VkFormat colorFormats[kMaxImageOutputs];
-        VkFormat depthStencilFormat;
-        uint32_t colorFormatCount;
-
-        RenderPassOperation::Enum colorOperation = RenderPassOperation::DontCare;
-        RenderPassOperation::Enum depthOperation = RenderPassOperation::DontCare;
-        RenderPassOperation::Enum stencilOperation = RenderPassOperation::DontCare;
-
-        RenderPassOutput &Reset();
-        RenderPassOutput &SetColor(VkFormat format);
-        RenderPassOutput &SetDepthStencil(VkFormat format);
-        RenderPassOutput &SetOperations(RenderPassOperation::Enum operation, RenderPassOperation::Enum depthOperation, RenderPassOperation::Enum stencilOperation);
     };
 
     struct ResourceUpdate
