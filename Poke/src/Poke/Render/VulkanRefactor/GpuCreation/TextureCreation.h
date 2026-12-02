@@ -22,8 +22,8 @@ namespace Poke
 
         TextureCreation& SetSize(uint16_t width, uint16_t height);
         TextureCreation& SetFlags(uint8_t mipmaps, uint8_t flags);
-        TextureCreation& SetFormatType(VkFormat format);
-        TextureCreation& SetData(void *data);
+        TextureCreation& SetFormat(VkFormat format);
+        TextureCreation& SetData(const void *data);
         TextureCreation& SetName(const char *name);
     };
 }

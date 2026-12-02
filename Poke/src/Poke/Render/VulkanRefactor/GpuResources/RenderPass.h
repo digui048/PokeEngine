@@ -4,7 +4,6 @@
 #include "../Core/GpuEnums.h"
 #include "../Core/GpuHandles.h"
 #include "../Core/GpuLimits.h"
-#include "../Core/GpuResources.h"
 
 #include <vulkan/vulkan.h>
 #include <cstdint>
@@ -23,8 +22,6 @@ namespace Poke
 
         uint16_t width = 0;
         uint16_t height = 0;
-
-        uint8_t resize = 0;
         uint32_t renderTargetCount = 0;
 
         const char *name = nullptr;

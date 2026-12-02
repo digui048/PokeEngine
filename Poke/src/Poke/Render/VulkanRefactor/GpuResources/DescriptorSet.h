@@ -10,8 +10,6 @@
 
 namespace Poke
 {
-    struct DescriptorSetLayout;
-
     struct DescriptorBinding
     {
         VkDescriptorType type;
@@ -23,8 +21,8 @@ namespace Poke
     {
         VkDescriptorSetLayout layout;
         DescriptorBinding bindings[kMaxDescriptorPerSet];
-        uint16_t numBindings = 0;
-        uint16_t setIndex = 0;
+        uint32_t bindingCount = 0;
+        uint32_t setIndex = 0;
         DescriptorSetLayoutHandle handle;
     };
 

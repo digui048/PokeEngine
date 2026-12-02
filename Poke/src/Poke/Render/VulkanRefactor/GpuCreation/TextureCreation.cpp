@@ -18,14 +18,14 @@ TextureCreation& TextureCreation::SetFlags(uint8_t mipmaps, uint8_t flags)
     return *this;
 }
 
-TextureCreation& TextureCreation::SetFormatType(VkFormat format)
+TextureCreation& TextureCreation::SetFormat(VkFormat format)
 {
     this->format = format;
 
     return *this;
 }
 
-TextureCreation& TextureCreation::SetData(void *data)
+TextureCreation& TextureCreation::SetData(const void *data)
 {
     this->initialData = data;
     return *this;
