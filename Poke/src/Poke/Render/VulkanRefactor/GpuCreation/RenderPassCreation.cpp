@@ -5,10 +5,7 @@ using namespace Poke;
 RenderPassCreation &RenderPassCreation::Reset()
 {
     renderTargetCount = 0;
-    depthStencilTexture = k_invalidTexture;
-    resize = 0;
-    scaleX = 1.0f;
-    scaleY = 1.0f;
+    depthStencilTexture = TextureHandle{k_invalidIndex};
     colorOperation = RenderPassOperation::DontCare;
     depthOperation = RenderPassOperation::DontCare;
     stencilOperation = RenderPassOperation::DontCare;
@@ -25,15 +22,6 @@ RenderPassCreation &RenderPassCreation::AddRenderTexture(TextureHandle texture)
 RenderPassCreation &RenderPassCreation::SetDepthStencilTexture(TextureHandle texture)
 {
     depthStencilTexture = texture;
-    return *this;
-}
-
-RenderPassCreation &RenderPassCreation::SetScale(float x, float y, uint8_t resize)
-{
-    scaleX = x;
-    scaleY = y;
-    this->resize = resize;
-    
     return *this;
 }
 

@@ -15,7 +15,6 @@ namespace Poke
         {
             VkDescriptorType type = VK_DESCRIPTOR_TYPE_MAX_ENUM;
             uint16_t start = 0;
-            uint16_t count = 0;
             const char *name = nullptr;
         };
 
@@ -48,12 +47,6 @@ namespace Poke
         DescriptorSetCreation &Buffer(BufferHandle buffer, uint16_t binding);
         DescriptorSetCreation &TextureSampler(TextureHandle texture, SamplerHandle sampler, uint16_t binding);
         DescriptorSetCreation &SetName(const char *name);
-    };
-
-    struct DescriptorSetUpdate
-    {
-        DescriptorSetHandle descriptor_set;
-        uint32_t frameIssued = 0;
     };
 }
 

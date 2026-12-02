@@ -43,7 +43,7 @@ DescriptorSetCreation &DescriptorSetCreation::SetLayout(DescriptorSetLayoutHandl
 DescriptorSetCreation &DescriptorSetCreation::Texture(TextureHandle texture, uint16_t binding)
 {
     resources[resourceCount] = texture.index;
-    samplers[resourceCount] = k_invalidSampler;
+    samplers[resourceCount] = SamplerHandle{k_invalidIndex};
     bindings[resourceCount++] = binding;
 
     return *this;
@@ -52,7 +52,7 @@ DescriptorSetCreation &DescriptorSetCreation::Texture(TextureHandle texture, uin
 DescriptorSetCreation &DescriptorSetCreation::Buffer(BufferHandle buffer, uint16_t binding)
 {
     resources[resourceCount] = buffer.index;
-    samplers[resourceCount] = k_invalidSampler;
+    samplers[resourceCount] = SamplerHandle{k_invalidIndex};
     bindings[resourceCount++] = binding;
 
     return *this;

@@ -7,8 +7,3 @@ PipelineCreation &PipelineCreation::AddDescriptorSetLayout(DescriptorSetLayoutHa
     descriptorSetLayouts[activeLayoutsCount++] = layout;
     return *this;
 }
-
-RenderPassOutput &PipelineCreation::GetRenderPassOutput()
-{
-    return renderPass;
-}

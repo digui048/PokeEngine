@@ -14,15 +14,7 @@ namespace Poke
         const char *name = nullptr;
 
         uint32_t activeShaders = 0;
-        bool isGraphicsPipeline = false;
     };
-
-    struct ShaderStateDescription
-    {
-        void *nativeHandle = nullptr;
-        const char *name = nullptr;
-    };
-
 }
 
 #endif

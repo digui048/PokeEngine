@@ -19,7 +19,7 @@ BufferCreation &BufferCreation::Set(VkBufferUsageFlags flags, ResourceUsageType:
     return *this;
 }
 
-BufferCreation &BufferCreation::SetData(void *data)
+BufferCreation &BufferCreation::SetData(const void *data)
 {
     initialData = data;
 

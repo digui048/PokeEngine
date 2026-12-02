@@ -18,12 +18,6 @@ ShaderStateCreation &ShaderStateCreation::AddStage(const char *code, uint32_t co
     return *this;
 }
 
-ShaderStateCreation &ShaderStateCreation::SetSPVInput(bool value)
-{
-    spvInput = value;
-    return *this;
-}
-
 ShaderStateCreation &ShaderStateCreation::SetName(const char *name)
 {
     this->name = name;

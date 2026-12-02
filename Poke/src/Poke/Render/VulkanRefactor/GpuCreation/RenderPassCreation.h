@@ -12,14 +12,10 @@ namespace Poke
     struct RenderPassCreation
     {
         uint16_t renderTargetCount = 0;
-        RenderPassType::Enum type = RenderPassType::Geometry;
+        RenderPassType::Enum type = RenderPassType::Offscreen;
 
         TextureHandle outputTextures[kMaxImageOutputs];
         TextureHandle depthStencilTexture;
-
-        float scaleX = 1.0f;
-        float scaleY = 1.0f;
-        uint8_t resize = 1;
 
         RenderPassOperation::Enum colorOperation = RenderPassOperation::DontCare;
         RenderPassOperation::Enum depthOperation = RenderPassOperation::DontCare;
@@ -30,7 +26,6 @@ namespace Poke
         RenderPassCreation &Reset();
         RenderPassCreation &AddRenderTexture(TextureHandle texture);
         RenderPassCreation &SetDepthStencilTexture(TextureHandle texture);
-        RenderPassCreation &SetScale(float x, float y, uint8_t resize);
         RenderPassCreation &SetType(RenderPassType::Enum type);
         RenderPassCreation &SetOperations(RenderPassOperation::Enum colorOp, RenderPassOperation::Enum depthOp, RenderPassOperation::Enum stencilOp);
         RenderPassCreation &SetName(const char *name);

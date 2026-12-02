@@ -15,29 +15,15 @@ namespace Poke
     {
         VkBuffer buffer;
         VmaAllocation allocation;
-        VkDeviceMemory memory;
-        VkDeviceSize deviceSize = 0;
 
         VkBufferUsageFlags typeFlags = 0;
         ResourceUsageType::Enum usage = ResourceUsageType::Immutable;
         uint32_t size = 0;
-        uint32_t globalOffset = 0;
 
         BufferHandle handle;
-        BufferHandle parentHandle;
+        void *mappedData = nullptr;
 
         const char *name = nullptr;
-    };
-
-    struct BufferDescription
-    {
-        void *nativeHandle = nullptr;
-        const char *name = nullptr;
-
-        VkBufferUsageFlags typeFlags = 0;
-        ResourceUsageType::Enum usage = ResourceUsageType::Immutable;
-        uint32_t size = 0;
-        BufferHandle parentHandle;
     };
 }
 

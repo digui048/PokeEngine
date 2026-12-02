@@ -2,11 +2,10 @@
 
 using namespace Poke;
 
-TextureCreation& TextureCreation::SetSize(uint16_t width, uint16_t height, uint16_t depth)
+TextureCreation& TextureCreation::SetSize(uint16_t width, uint16_t height)
 {
     this->width = width;
     this->height = height;
-    this->depth = depth;
 
     return *this;
 }
@@ -19,10 +18,9 @@ TextureCreation& TextureCreation::SetFlags(uint8_t mipmaps, uint8_t flags)
     return *this;
 }
 
-TextureCreation& TextureCreation::SetFormatType(VkFormat format, TextureType::Enum type)
+TextureCreation& TextureCreation::SetFormatType(VkFormat format)
 {
     this->format = format;
-    this->type = type;
 
     return *this;
 }

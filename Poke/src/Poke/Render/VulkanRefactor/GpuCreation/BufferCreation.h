@@ -20,15 +20,8 @@ namespace Poke
 
         BufferCreation &Reset();
         BufferCreation &Set(VkBufferUsageFlags flags, ResourceUsageType::Enum usage, uint32_t size);
-        BufferCreation &SetData(void *data);
+        BufferCreation &SetData(const void *data);
         BufferCreation &SetName(const char *name);
-    };
-
-    struct MapBufferParameters
-    {
-        BufferHandle buffer;
-        uint32_t offset = 0;
-        uint32_t size = 0;
     };
 }
 

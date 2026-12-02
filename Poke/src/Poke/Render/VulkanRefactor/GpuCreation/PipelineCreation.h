@@ -19,16 +19,14 @@ namespace Poke
         VertexInputCreation vertexInput;
         ShaderStateCreation shaders;
 
-        RenderPassOutput renderPass;
+        RenderPassHandle renderPass;
         DescriptorSetLayoutHandle descriptorSetLayouts[kMaxDescriptorSetLayouts];
-        const ViewportState *viewportState = nullptr;
 
         uint32_t activeLayoutsCount = 0;
 
         const char *name = nullptr;
 
         PipelineCreation &AddDescriptorSetLayout(DescriptorSetLayoutHandle layout);
-        RenderPassOutput &GetRenderPassOutput();
     };
 }
 

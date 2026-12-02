@@ -22,11 +22,9 @@ namespace Poke
         const char *name = nullptr;
 
         uint32_t stagesCount = 0;
-        uint32_t spvInput = 0;
 
         ShaderStateCreation &Reset();
         ShaderStateCreation &AddStage(const char *code, uint32_t codeSize, VkShaderStageFlagBits type);
-        ShaderStateCreation &SetSPVInput(bool value);
         ShaderStateCreation &SetName(const char *name);
     };
 }
