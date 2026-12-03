@@ -9,12 +9,8 @@ namespace Poke
 
     struct CommandBuffer
     {
-        VkCommandBuffer m_commandBuffer;
-
-        GpuDevice *m_device;
-        uint32_t m_handle;
-        
-        void Reset();
+        VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
+        GpuDevice *m_device = nullptr;
     };
 }
 

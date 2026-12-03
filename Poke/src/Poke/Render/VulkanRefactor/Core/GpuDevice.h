@@ -23,7 +23,7 @@
 
 namespace Poke
 {
-    class CommandBuffer;
+    struct CommandBuffer;
 
     struct DeviceCreation
     {
@@ -98,27 +98,8 @@ namespace Poke
         Pipeline *AccessPipeline(PipelineHandle handle);
         const Pipeline *AccessPipeline(PipelineHandle handle) const;
 
-        // Describe resources
-        void QueryBuffer(BufferHandle buffer, BufferDescription &description) const;
-        void QueryTexture(TextureHandle texture, TextureDescription &description) const;
-        void QuerySampler(SamplerHandle sampler, SamplerDescription &description) const;
-        void QueryDescriptorSetLayout(DescriptorSetLayoutHandle setLayout, DescriptorSetLayoutDescription &description) const;
-        void QueryDescriptorSet(DescriptorSetHandle set, DescriptorSetDescription &description) const;
-        void QueryPipeline(PipelineHandle pipeline, PipelineDescription &description) const;
-
-        // Update resources
-        void UpdateDescriptorSet(DescriptorSetHandle set);
-        void LinkTextureSampler(TextureHandle texture, SamplerHandle sampler);
-        void ResizeOutputTextures(RenderPassHandle renderPass, uint16_t width, uint16_t height);
-
         // Advance frame counters
         void AdvanceFrameCounters();
-
-        // Buffer Mapping
-        void *MapBuffer(MapBufferParameters &handle);
-        void UnmapBuffer(MapBufferParameters &handle);
-        void *DynamicAllocate(uint32_t size);
-        void SetBufferGlobalOffset(BufferHandle buffer, uint32_t offset);
 
         // Rendering
         void NewFrame();
@@ -128,8 +109,7 @@ namespace Poke
         void SetPresentMode(PresentMode::Enum mode);
 
         // Command buffers
-        CommandBuffer *GetCommandBuffer(QueueType::Enum type, bool begin);
-        CommandBuffer *GetInstantCommandBuffer();
+        CommandBuffer *GetCommandBuffer();
         void QueueCommandBuffer(CommandBuffer *commandBuffer);
 
         // Debugging
@@ -154,7 +134,7 @@ namespace Poke
         // Instant destruction
         void DestroyBufferInstant(ResourceHandle buffer);
         void DestroyTextureInstant(ResourceHandle texture);
-        void DestroySamplerImmediate(ResourceHandle sampler);
+        void DestroySamplerInstant(ResourceHandle sampler);
         void DestroyShaderStateInstant(ResourceHandle shaderState);
         void DestroyDescriptorSetLayoutInstant(ResourceHandle descriptorSetLayout);
         void DestroyDescriptorSetInstant(ResourceHandle descriptorSet);
@@ -175,13 +155,6 @@ namespace Poke
         void DestroySwapchain();
         void ResizeSwapchain();
 
-        // Render pass helpers
-        VkRenderPass GetVulkanRenderPass(const RenderPassOutput &output, const char *name);
-        const RenderPassOutput &GetRenderPassOutput(RenderPassHandle renderPass) const;
-
-        // Process descriptor set updates
-        void ProcessDescriptorSetUpdates();
-
     private:
         // Device state
         bool m_initialized = false;
@@ -194,27 +167,23 @@ namespace Poke
         ResourcePool m_descriptorSetLayouts;
         ResourcePool m_descriptorSets;
         ResourcePool m_renderPasses;
-        ResourcePool m_commandBuffers;
         ResourcePool m_shaders;
 
         // Internal resources
-        BufferHandle m_fullscreenVertexBuffer;
         RenderPassHandle m_swapchainPass;
         SamplerHandle m_defaultSampler;
         TextureHandle m_defaultTexture;
-        BufferHandle m_defaultConstantBuffer;
         TextureHandle m_depthTexture;
-        RenderPassOutput m_swapchainOutput;
+        
+        VkFormat m_swapchainColorFormat = VK_FORMAT_UNDEFINED;
+        VkFormat m_depthFormat = VK_FORMAT_D32_SFLOAT;
 
         // Resource updates and destruction
         std::vector<ResourceUpdate> m_resourceDeletionQueue;
-        std::vector<DescriptorSetUpdate> m_descriptorSetUpdates;
         std::vector<CommandBuffer *> m_queuedCommandBuffers;
 
         // Frame management
         uint32_t m_currentFrame;
-        uint32_t m_previousFrame;
-        uint32_t m_absoluteFrame;
         uint32_t m_vulkanImageIndex;
         bool m_resized = false;
         PresentMode::Enum m_presentMode = PresentMode::VSync;
@@ -245,10 +214,6 @@ namespace Poke
         VkImageView m_vulkanSwapchainImageViews[kMaxSwapchainImages];
         VkFramebuffer m_vulkanSwapchainFramebuffers[kMaxSwapchainImages];
 
-        // Command pools
-        VkCommandPool m_vulkanCommandPool[kMaxSwapchainImages];
-        VkCommandPool m_vulkanInstantCommandPool;
-
         // Synchronization
         VkSemaphore m_vulkanRenderCompleteSemaphore[kMaxSwapchainImages];
         VkSemaphore m_vulkanImageAcquiredSemaphore[kMaxSwapchainImages];
@@ -257,15 +222,7 @@ namespace Poke
         // Validation layers
         VkAllocationCallbacks *m_vulkanAllocationCallbacks;
         VkDebugUtilsMessengerEXT m_vulkanDebugMessenger;
-        VkDebugReportCallbackEXT m_vulkanDebugReportCallback;
         bool m_debugUtilsExtensionPresent;
-
-        // Dynamic resources
-        uint32_t m_dynamicMaxPerFrameSize;
-        uint32_t m_dynamicPerFrameSize;
-        BufferHandle m_dynamicBuffer;
-        uint8_t *m_dynamicMappedMemory;
-        uint32_t m_dynamicAllocatedSize;
     };
 }
 

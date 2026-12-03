@@ -10,7 +10,7 @@
 using namespace Poke;
 
 static const char *s_requestedLayers[] = {"VK_LAYER_KHRONOS_validation"};
-static const char *s_requestedExtensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_DEBUG_REPORT_EXTENSION_NAME, VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
+static const char *s_requestedExtensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
 
 static SDL_Window *s_sdlWindow;
 
@@ -18,11 +18,7 @@ PFN_vkSetDebugUtilsObjectNameEXT pfnSetDebugUtilsObjectNameEXT;
 PFN_vkCmdBeginDebugUtilsLabelEXT pfnCmdBeginDebugUtilsLabelEXT;
 PFN_vkCmdEndDebugUtilsLabelEXT pfnCmdEndDebugUtilsLabelEXT;
 
-static std::unordered_map<RenderPassOutput, VkRenderPass> s_renderPassCache;
 static CommandBufferRing s_commandBufferRing;
-
-static size_t s_uboAlignment = 256;
-static size_t s_ssboAlignment = 256;
 
 static bool IsValidationsEnabled()
 {
@@ -178,9 +174,6 @@ void GpuDevice::SelectPhysicalDevice()
     }
 
     vkGetPhysicalDeviceProperties(m_vulkanPhysicalDevice, &m_vulkanPhysicalDeviceProperties);
-
-    s_uboAlignment = m_vulkanPhysicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
-    s_ssboAlignment = m_vulkanPhysicalDeviceProperties.limits.minStorageBufferOffsetAlignment;
 }
 
 void GpuDevice::CreateLogicalDevice()
@@ -228,7 +221,7 @@ void GpuDevice::CreateLogicalDevice()
     std::vector<VkSurfaceFormatKHR> supportedFormats(supportedCount);
     vkGetPhysicalDeviceSurfaceFormatsKHR(m_vulkanPhysicalDevice, m_vulkanWindowSurface, &supportedCount, supportedFormats.data());
 
-    m_swapchainOutput.Reset();
+    m_swapchainColorFormat = m_vulkanSurfaceFormat.format;
 
     bool formatFound = false;
     const uint32_t surfaceFormatCount = sizeof(surfaceImageFormats) / sizeof((surfaceImageFormats)[0]);
@@ -254,7 +247,7 @@ void GpuDevice::CreateLogicalDevice()
         POKE_ASSERT(false, "Failed to find supported formats");
     }
 
-    m_swapchainOutput.SetColor(m_vulkanSurfaceFormat.format);
+    m_swapchainColorFormat = m_vulkanSurfaceFormat.format;
     SetPresentMode(m_presentMode);
 
     // Create swapchain and VMA allocator
@@ -272,19 +265,10 @@ void GpuDevice::CreateLogicalDevice()
 void GpuDevice::CreateDescriptorPool()
 {
     static const uint32_t k_globalPoolElements = 128;
-    VkDescriptorPoolSize poolSizes[] =
-        {
-            {VK_DESCRIPTOR_TYPE_SAMPLER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, k_globalPoolElements},
-            {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, k_globalPoolElements}};
+    VkDescriptorPoolSize poolSizes[] = {
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, k_globalPoolElements},
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, k_globalPoolElements},
+    };
 
     VkDescriptorPoolCreateInfo poolInfo = {};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -319,9 +303,7 @@ void GpuDevice::CreateSynchronizationObjects()
     }
 
     m_vulkanImageIndex = 0;
-    m_currentFrame = 1;
-    m_previousFrame = 0;
-    m_absoluteFrame = 0;
+    m_currentFrame = 0;
 }
 
 void GpuDevice::Init(const DeviceCreation &creation)
@@ -339,25 +321,16 @@ void GpuDevice::Init(const DeviceCreation &creation)
     m_queuedCommandBuffers.reserve(128);
 
     m_resourceDeletionQueue.reserve(16);
-    m_descriptorSetUpdates.reserve(16);
 
     // Create default sampler
     SamplerCreation samplerCreation;
-    samplerCreation.SetAddressModeUVW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-        .SetMinMagMip(VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR)
-        .SetName("SamplerDefault");
+    samplerCreation.SetAddressModeUVW(VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_SAMPLER_ADDRESS_MODE_REPEAT).SetMinMagMip(VK_FILTER_NEAREST, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST).SetName("DefaultSampler");
     m_defaultSampler = CreateSampler(samplerCreation);
 
-    // Create fullscreen vertex buffer
-    BufferCreation bufferCreation = {VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, ResourceUsageType::Immutable, 0, nullptr, "FullscreenVertexBuffer"};
-    m_fullscreenVertexBuffer = CreateBuffer(bufferCreation);
-
     // Create depth image
-    TextureCreation depthTextureCreation = {nullptr, static_cast<uint16_t>(m_swapchainWidth), static_cast<uint16_t>(m_swapchainHeight), 1, 1, 0, VK_FORMAT_D32_SFLOAT, TextureType::Texture2D, "DepthTexture"};
+    TextureCreation depthTextureCreation;
+    depthTextureCreation.SetSize(static_cast<uint16_t>(m_swapchainWidth), static_cast<uint16_t>(m_swapchainHeight)).SetFormat(m_depthFormat).SetName("DepthTexture");
     m_depthTexture = CreateTexture(depthTextureCreation);
-
-    // Cache depth texture format
-    m_swapchainOutput.SetDepthStencil(VK_FORMAT_D32_SFLOAT);
 
     // Create swapchain render pass
     RenderPassCreation swapchainPassCreation;
@@ -365,21 +338,10 @@ void GpuDevice::Init(const DeviceCreation &creation)
     swapchainPassCreation.SetOperations(RenderPassOperation::Clear, RenderPassOperation::Clear, RenderPassOperation::Clear);
     m_swapchainPass = CreateRenderPass(swapchainPassCreation);
 
-    // Create default texture and constant buffer
-    TextureCreation defaultTextureCreation = {nullptr, 1, 1, 1, 1, 0, VK_FORMAT_R8_UINT, TextureType::Texture2D};
+    // Create default texture
+    TextureCreation defaultTextureCreation;
+    defaultTextureCreation.SetSize(1, 1).SetFormat(VK_FORMAT_R8G8B8A8_UNORM).SetName("DefaultTexture");
     m_defaultTexture = CreateTexture(defaultTextureCreation);
-
-    BufferCreation defaultConstantBufferCreation = {VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, ResourceUsageType::Immutable, 16, nullptr, "DefaultConstantBuffer"};
-    m_defaultConstantBuffer = CreateBuffer(defaultConstantBufferCreation);
-
-    // Create dynamic buffer
-    m_dynamicPerFrameSize = 1024 * 1024 * 10;
-    BufferCreation dynamicBufferCreation;
-    dynamicBufferCreation.Set(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, ResourceUsageType::Immutable, m_dynamicPerFrameSize * 3).SetName("DynamicBuffer");
-    m_dynamicBuffer = CreateBuffer(dynamicBufferCreation);
-
-    MapBufferParameters constantBufferMap = {m_dynamicBuffer, 0, 0};
-    m_dynamicMappedMemory = static_cast<uint8_t *>(MapBuffer(constantBufferMap));
 }
 
 void GpuDevice::Shutdown()
@@ -436,7 +398,7 @@ void GpuDevice::Shutdown()
 
         case ResourceDeletionType::Sampler:
         {
-            DestroySamplerImmediate(resourceDeletion.handle);
+            DestroySamplerInstant(resourceDeletion.handle);
             break;
         }
 
@@ -454,15 +416,6 @@ void GpuDevice::Shutdown()
         }
     }
 
-    std::unordered_map<RenderPassOutput, VkRenderPass>::iterator it = s_renderPassCache.begin();
-    while (it != s_renderPassCache.end())
-    {
-        VkRenderPass renderPass = it->second;
-        vkDestroyRenderPass(m_vulkanDevice, renderPass, m_vulkanAllocationCallbacks);
-        ++it;
-    }
-    s_renderPassCache.clear();
-
     RenderPass *vkSwapchainPass = AccessRenderPass(m_swapchainPass);
     vkDestroyRenderPass(m_vulkanDevice, vkSwapchainPass->renderPass, m_vulkanAllocationCallbacks);
 
@@ -472,7 +425,6 @@ void GpuDevice::Shutdown()
     vmaDestroyAllocator(m_vmaAllocator);
 
     m_resourceDeletionQueue.clear();
-    m_descriptorSetUpdates.clear();
 
     m_pipelines.Shutdown();
     m_buffers.Shutdown();
@@ -499,7 +451,7 @@ void GpuDevice::Shutdown()
 BufferHandle GpuDevice::CreateBuffer(const BufferCreation &creation)
 {
     BufferHandle handle = {m_buffers.ObtainResource()};
-    if (handle.index == k_invalidResourceIndex)
+    if (handle.index == k_invalidIndex)
         return handle;
 
     Buffer *buffer = AccessBuffer(handle);
@@ -508,16 +460,6 @@ BufferHandle GpuDevice::CreateBuffer(const BufferCreation &creation)
     buffer->typeFlags = creation.typeFlags;
     buffer->usage = creation.usage;
     buffer->handle = handle;
-    buffer->globalOffset = 0;
-    buffer->parentHandle = k_invalidBuffer;
-
-    static const VkBufferUsageFlags k_dynamicBufferMask = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-    const bool useGlobalBuffer = (creation.typeFlags & k_dynamicBufferMask) != 0;
-    if (creation.usage == ResourceUsageType::Dynamic && useGlobalBuffer)
-    {
-        buffer->parentHandle = m_dynamicBuffer;
-        return handle;
-    }
 
     VkBufferCreateInfo bufferCreateInfo = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | creation.typeFlags;
@@ -531,8 +473,6 @@ BufferHandle GpuDevice::CreateBuffer(const BufferCreation &creation)
     VkResult result = vmaCreateBuffer(m_vmaAllocator, &bufferCreateInfo, &memoryInfo, &buffer->buffer, &buffer->allocation, &allocationInfo);
     POKE_ASSERT(result == VK_SUCCESS, "Failed to create buffer");
     SetResourceName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(buffer->buffer), creation.name);
-
-    buffer->memory = allocationInfo.deviceMemory;
 
     if (creation.initialData)
     {
@@ -555,12 +495,9 @@ TextureHandle GpuDevice::CreateTexture(const TextureCreation &creation)
     Texture *texture = AccessTexture(handle);
     texture->width = creation.width;
     texture->height = creation.height;
-    texture->depth = creation.depth;
     texture->mipmaps = creation.mipmaps;
-    texture->type = creation.type;
     texture->name = creation.name;
     texture->format = creation.format;
-    texture->sampler = nullptr;
     texture->flags = creation.flags;
 
     texture->handle = handle;
@@ -571,17 +508,15 @@ TextureHandle GpuDevice::CreateTexture(const TextureCreation &creation)
     imageCreateInfo.imageType = /*converter(creation.type)*/ VK_IMAGE_TYPE_2D; // here should be a converter enum to vkImagetype
     imageCreateInfo.extent.width = creation.width;
     imageCreateInfo.extent.height = creation.height;
-    imageCreateInfo.extent.depth = creation.depth;
+    imageCreateInfo.extent.depth = 1;
     imageCreateInfo.mipLevels = creation.mipmaps;
     imageCreateInfo.arrayLayers = 1;
     imageCreateInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     imageCreateInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 
     const bool isRenderTarget = (creation.flags & TextureFlags::RenderTargetMask) == TextureFlags::RenderTargetMask;
-    const bool isComputeUsed = (creation.flags & TextureFlags::ComputeMask) == TextureFlags::ComputeMask;
 
     imageCreateInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-    imageCreateInfo.usage |= isComputeUsed ? VK_IMAGE_USAGE_STORAGE_BIT : 0;
 
     if (TextureFormat::HasDepthOrStencil(creation.format))
     {
@@ -627,106 +562,7 @@ TextureHandle GpuDevice::CreateTexture(const TextureCreation &creation)
 
     if (creation.initialData)
     {
-        VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-        uint32_t imageSize = creation.width * creation.height * 4;
-        bufferInfo.size = imageSize;
-
-        VmaAllocationCreateInfo memoryInfo{};
-        memoryInfo.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
-        memoryInfo.flags = VMA_ALLOCATION_CREATE_STRATEGY_BEST_FIT_BIT;
-
-        VmaAllocationInfo allocationInfo{};
-        VkBuffer stagingBuffer;
-        VmaAllocation stagingAllocation;
-        result = vmaCreateBuffer(m_vmaAllocator, &bufferInfo, &memoryInfo, &stagingBuffer, &stagingAllocation, &allocationInfo);
-        POKE_ASSERT(result == VK_SUCCESS, "Failed to create staging buffer");
-
-        void *destData;
-        vmaMapMemory(m_vmaAllocator, stagingAllocation, &destData);
-        memcpy(destData, creation.initialData, static_cast<size_t>(imageSize));
-        vmaUnmapMemory(m_vmaAllocator, stagingAllocation);
-
-        VkCommandBufferBeginInfo beginInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-
-        CommandBuffer *commandBuffer = GetInstantCommandBuffer();
-        vkBeginCommandBuffer(commandBuffer->m_commandBuffer, &beginInfo);
-
-        VkBufferImageCopy region = {};
-        region.bufferOffset = 0;
-        region.bufferRowLength = 0;
-        region.bufferImageHeight = 0;
-
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.mipLevel = 0;
-        region.imageSubresource.baseArrayLayer = 0;
-        region.imageSubresource.layerCount = 1;
-        region.imageOffset = {0, 0, 0};
-        region.imageExtent = {creation.width, creation.height, creation.depth};
-
-        VkImageMemoryBarrier barrierF = {};
-        barrierF.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrierF.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        barrierF.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-
-        barrierF.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrierF.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-
-        barrierF.image = texture->image;
-        barrierF.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrierF.subresourceRange.baseMipLevel = 0;
-        barrierF.subresourceRange.levelCount = 1;
-        barrierF.subresourceRange.baseArrayLayer = 0;
-        barrierF.subresourceRange.layerCount = 1;
-
-        VkPipelineStageFlags sourceStageF = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-        VkPipelineStageFlags dstStageF = VK_PIPELINE_STAGE_TRANSFER_BIT;
-
-        barrierF.srcAccessMask = 0;
-        barrierF.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-
-        vkCmdPipelineBarrier(commandBuffer->m_commandBuffer, sourceStageF, dstStageF, 0, 0, nullptr, 0, nullptr, 1, &barrierF);
-
-        vkCmdCopyBufferToImage(commandBuffer->m_commandBuffer, stagingBuffer, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-        VkImageMemoryBarrier barrierS = {};
-        barrierS.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrierS.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrierS.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-        barrierS.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrierS.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-
-        barrierS.image = texture->image;
-        barrierS.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrierS.subresourceRange.baseMipLevel = 0;
-        barrierS.subresourceRange.levelCount = 1;
-        barrierS.subresourceRange.baseArrayLayer = 0;
-        barrierS.subresourceRange.layerCount = 1;
-
-        VkPipelineStageFlags sourceStageS = VK_PIPELINE_STAGE_TRANSFER_BIT;
-        VkPipelineStageFlags dstStageS = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-
-        barrierS.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrierS.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-        vkCmdPipelineBarrier(commandBuffer->m_commandBuffer, sourceStageS, dstStageS, 0, 0, nullptr, 0, nullptr, 1, &barrierS);
-
-        vkEndCommandBuffer(commandBuffer->m_commandBuffer);
-
-        VkSubmitInfo submitInfo = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &commandBuffer->m_commandBuffer;
-
-        vkQueueSubmit(m_vulkanQueue, 1, &submitInfo, VK_NULL_HANDLE);
-        vkQueueWaitIdle(m_vulkanQueue);
-
-        vmaDestroyBuffer(m_vmaAllocator, stagingBuffer, stagingAllocation);
-
-        vkResetCommandBuffer(commandBuffer->m_commandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT);
-
-        texture->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        // TODO
     }
 
     return handle;
@@ -756,10 +592,8 @@ PipelineHandle GpuDevice::CreatePipeline(const PipelineCreation &creation)
 
     for (uint32_t i = 0; i < creation.activeLayoutsCount; ++i)
     {
-        pipeline->descriptorSetLayouts[i] = AccessDescriptorSetLayout(creation.descriptorSetLayouts[i]);
-        pipeline->descriptorSetLayoutHandles[i] = creation.descriptorSetLayouts[i];
-
-        vkLayouts[i] = pipeline->descriptorSetLayouts[i]->layout;
+        pipeline->descriptorSetLayouts[i] = creation.descriptorSetLayouts[i];
+        vkLayouts[i] = AccessDescriptorSetLayout(creation.descriptorSetLayouts[i])->layout;
     }
 
     VkPipelineLayoutCreateInfo pipelineLayoutInfo = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -772,175 +606,160 @@ PipelineHandle GpuDevice::CreatePipeline(const PipelineCreation &creation)
     pipeline->pipelineLayout = pipelineLayout;
     pipeline->numActiveLayouts = creation.activeLayoutsCount;
 
-    if (shaderStateData->isGraphicsPipeline)
+    VkGraphicsPipelineCreateInfo pipelineInfo = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipelineInfo.pStages = shaderStateData->stageInfos;
+    pipelineInfo.stageCount = shaderStateData->activeShaders;
+    pipelineInfo.layout = pipelineLayout;
+
+    VkPipelineVertexInputStateCreateInfo vertexInputInfo = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkVertexInputAttributeDescription vertexAttributes[8];
+    if (creation.vertexInput.attributeCount)
     {
-        VkGraphicsPipelineCreateInfo pipelineInfo = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        pipelineInfo.pStages = shaderStateData->stageInfos;
-        pipelineInfo.stageCount = shaderStateData->activeShaders;
-        pipelineInfo.layout = pipelineLayout;
-
-        VkPipelineVertexInputStateCreateInfo vertexInputInfo = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        VkVertexInputAttributeDescription vertexAttributes[8];
-        if (creation.vertexInput.attributeCount)
+        for (uint32_t i = 0; i < creation.vertexInput.attributeCount; ++i)
         {
-            for (uint32_t i = 0; i < creation.vertexInput.attributeCount; ++i)
-            {
-                const VertexAttribute &vertexAttribute = creation.vertexInput.attributes[i];
-                vertexAttributes[i] = {vertexAttribute.location, vertexAttribute.binding, /*converter(vertexAttribute.format)*/ VK_FORMAT_R8_SNORM, vertexAttribute.offset}; // here it should be a converter
-            }
-
-            vertexInputInfo.vertexAttributeDescriptionCount = creation.vertexInput.attributeCount;
-            vertexInputInfo.pVertexAttributeDescriptions = vertexAttributes;
-        }
-        else
-        {
-            vertexInputInfo.vertexAttributeDescriptionCount = 0;
-            vertexInputInfo.pVertexAttributeDescriptions = nullptr;
+            const VertexAttribute &vertexAttribute = creation.vertexInput.attributes[i];
+            vertexAttributes[i] = {vertexAttribute.location, vertexAttribute.binding, /*converter(vertexAttribute.format)*/ VK_FORMAT_R8_SNORM, vertexAttribute.offset}; // here it should be a converter
         }
 
-        VkVertexInputBindingDescription vertexBindings[8];
-        if (creation.vertexInput.streamCount)
-        {
-            vertexInputInfo.vertexBindingDescriptionCount = creation.vertexInput.streamCount;
-
-            for (uint32_t i = 0; i < creation.vertexInput.streamCount; ++i)
-            {
-                const VertexStream &vertexStream = creation.vertexInput.streams[i];
-                VkVertexInputRate vertexRate = vertexStream.inputRate == VertexInputRate::PerVertex ? VkVertexInputRate::VK_VERTEX_INPUT_RATE_VERTEX : VkVertexInputRate::VK_VERTEX_INPUT_RATE_INSTANCE;
-                vertexBindings[i] = {vertexStream.binding, vertexStream.stride, vertexRate};
-            }
-            vertexInputInfo.pVertexBindingDescriptions = vertexBindings;
-        }
-        else
-        {
-            vertexInputInfo.vertexBindingDescriptionCount = 0;
-            vertexInputInfo.pVertexBindingDescriptions = nullptr;
-        }
-
-        pipelineInfo.pVertexInputState = &vertexInputInfo;
-
-        VkPipelineInputAssemblyStateCreateInfo inputAssembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-        inputAssembly.primitiveRestartEnable = VK_FALSE;
-
-        pipelineInfo.pInputAssemblyState = &inputAssembly;
-
-        VkPipelineColorBlendAttachmentState colorBlendAttachment[8];
-        if (creation.blendState.activeStates)
-        {
-            for (size_t i = 0; i < creation.blendState.activeStates; ++i)
-            {
-                const BlendState &blendState = creation.blendState.blendStates[i];
-                colorBlendAttachment[i].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-                colorBlendAttachment[i].blendEnable = blendState.blendEnable ? VK_TRUE : VK_FALSE;
-                colorBlendAttachment[i].srcColorBlendFactor = blendState.sourceColor;
-                colorBlendAttachment[i].dstColorBlendFactor = blendState.destinationColor;
-                colorBlendAttachment[i].colorBlendOp = blendState.colorOperation;
-
-                if (blendState.separeteBlend)
-                {
-                    colorBlendAttachment[i].srcAlphaBlendFactor = blendState.sourceAlpha;
-                    colorBlendAttachment[i].dstAlphaBlendFactor = blendState.destinationAlpha;
-                    colorBlendAttachment[i].alphaBlendOp = blendState.alphaOperation;
-                }
-                else
-                {
-                    colorBlendAttachment[i].srcAlphaBlendFactor = blendState.sourceColor;
-                    colorBlendAttachment[i].dstAlphaBlendFactor = blendState.destinationColor;
-                    colorBlendAttachment[i].alphaBlendOp = blendState.colorOperation;
-                }
-            }
-        }
-        else
-        {
-            colorBlendAttachment[0] = {};
-            colorBlendAttachment[0].blendEnable = VK_FALSE;
-            colorBlendAttachment[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        }
-
-        VkPipelineColorBlendStateCreateInfo colorBlending{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        colorBlending.logicOpEnable = VK_FALSE;
-        colorBlending.logicOp = VK_LOGIC_OP_COPY;
-        colorBlending.attachmentCount = creation.blendState.activeStates ? creation.blendState.activeStates : 1;
-        colorBlending.pAttachments = colorBlendAttachment;
-        colorBlending.blendConstants[0] = 0.0f;
-        colorBlending.blendConstants[1] = 0.0f;
-        colorBlending.blendConstants[2] = 0.0f;
-        colorBlending.blendConstants[3] = 0.0f;
-
-        pipelineInfo.pColorBlendState = &colorBlending;
-
-        VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-        depthStencil.depthWriteEnable = creation.depthStencil.depthWriteEnable ? VK_TRUE : VK_FALSE;
-        depthStencil.stencilTestEnable = creation.depthStencil.stencilEnable ? VK_TRUE : VK_FALSE;
-        depthStencil.depthTestEnable = creation.depthStencil.depthEnable ? VK_TRUE : VK_FALSE;
-        depthStencil.depthCompareOp = creation.depthStencil.depthCompare;
-
-        pipelineInfo.pDepthStencilState = &depthStencil;
-
-        VkPipelineMultisampleStateCreateInfo multisampling = {};
-        multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-        multisampling.sampleShadingEnable = VK_FALSE;
-        multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-        multisampling.minSampleShading = 1.0f;
-        multisampling.pSampleMask = nullptr;
-        multisampling.alphaToCoverageEnable = VK_FALSE;
-        multisampling.alphaToOneEnable = VK_FALSE;
-
-        pipelineInfo.pMultisampleState = &multisampling;
-
-        VkPipelineRasterizationStateCreateInfo rasterizer{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-        rasterizer.depthClampEnable = VK_FALSE;
-        rasterizer.rasterizerDiscardEnable = VK_FALSE;
-        rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
-        rasterizer.lineWidth = 1.0f;
-        rasterizer.cullMode = creation.rasterization.cullMode;
-        rasterizer.frontFace = creation.rasterization.frontFace;
-        rasterizer.depthBiasEnable = VK_FALSE;
-
-        pipelineInfo.pRasterizationState = &rasterizer;
-
-        VkViewport viewport = {};
-        viewport.x = 0.0f;
-        viewport.y = 0.0f;
-        viewport.width = static_cast<float>(m_swapchainWidth);
-        viewport.height = static_cast<float>(m_swapchainHeight);
-        viewport.minDepth = 0.0f;
-        viewport.maxDepth = 1.0f;
-
-        VkRect2D scissor = {};
-        scissor.offset = {0, 0};
-        scissor.extent = {m_swapchainWidth, m_swapchainHeight};
-
-        VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-        viewportState.viewportCount = 1;
-        viewportState.pViewports = &viewport;
-        viewportState.scissorCount = 1;
-        viewportState.pScissors = &scissor;
-
-        pipelineInfo.pViewportState = &viewportState;
-        pipelineInfo.renderPass = GetVulkanRenderPass(creation.renderPass, creation.name);
-
-        VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        VkPipelineDynamicStateCreateInfo dynamicState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dynamicState.dynamicStateCount = sizeof(dynamicStates) / (sizeof(dynamicStates)[0]);
-        dynamicState.pDynamicStates = dynamicStates;
-
-        pipelineInfo.pDynamicState = &dynamicState;
-
-        vkCreateGraphicsPipelines(m_vulkanDevice, VK_NULL_HANDLE, 1, &pipelineInfo, m_vulkanAllocationCallbacks, &pipeline->pipeline);
-        pipeline->bindPoint = VkPipelineBindPoint::VK_PIPELINE_BIND_POINT_GRAPHICS;
+        vertexInputInfo.vertexAttributeDescriptionCount = creation.vertexInput.attributeCount;
+        vertexInputInfo.pVertexAttributeDescriptions = vertexAttributes;
     }
     else
     {
-        VkComputePipelineCreateInfo pipelineInfo{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-        pipelineInfo.stage = shaderStateData->stageInfos[0];
-        pipelineInfo.layout = pipelineLayout;
-
-        vkCreateComputePipelines(m_vulkanDevice, VK_NULL_HANDLE, 1, &pipelineInfo, m_vulkanAllocationCallbacks, &pipeline->pipeline);
-        pipeline->bindPoint = VkPipelineBindPoint::VK_PIPELINE_BIND_POINT_COMPUTE;
+        vertexInputInfo.vertexAttributeDescriptionCount = 0;
+        vertexInputInfo.pVertexAttributeDescriptions = nullptr;
     }
 
+    VkVertexInputBindingDescription vertexBindings[8];
+    if (creation.vertexInput.streamCount)
+    {
+        vertexInputInfo.vertexBindingDescriptionCount = creation.vertexInput.streamCount;
+
+        for (uint32_t i = 0; i < creation.vertexInput.streamCount; ++i)
+        {
+            const VertexStream &vertexStream = creation.vertexInput.streams[i];
+            VkVertexInputRate vertexRate = vertexStream.inputRate == VertexInputRate::PerVertex ? VkVertexInputRate::VK_VERTEX_INPUT_RATE_VERTEX : VkVertexInputRate::VK_VERTEX_INPUT_RATE_INSTANCE;
+            vertexBindings[i] = {vertexStream.binding, vertexStream.stride, vertexRate};
+        }
+        vertexInputInfo.pVertexBindingDescriptions = vertexBindings;
+    }
+    else
+    {
+        vertexInputInfo.vertexBindingDescriptionCount = 0;
+        vertexInputInfo.pVertexBindingDescriptions = nullptr;
+    }
+
+    pipelineInfo.pVertexInputState = &vertexInputInfo;
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    inputAssembly.primitiveRestartEnable = VK_FALSE;
+
+    pipelineInfo.pInputAssemblyState = &inputAssembly;
+
+    VkPipelineColorBlendAttachmentState colorBlendAttachment[8];
+    if (creation.blendState.activeStates)
+    {
+        for (size_t i = 0; i < creation.blendState.activeStates; ++i)
+        {
+            const BlendState &blendState = creation.blendState.blendStates[i];
+            colorBlendAttachment[i].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            colorBlendAttachment[i].blendEnable = blendState.blendEnable ? VK_TRUE : VK_FALSE;
+            colorBlendAttachment[i].srcColorBlendFactor = blendState.sourceColor;
+            colorBlendAttachment[i].dstColorBlendFactor = blendState.destinationColor;
+            colorBlendAttachment[i].colorBlendOp = blendState.colorOperation;
+
+            if (blendState.separeteBlend)
+            {
+                colorBlendAttachment[i].srcAlphaBlendFactor = blendState.sourceAlpha;
+                colorBlendAttachment[i].dstAlphaBlendFactor = blendState.destinationAlpha;
+                colorBlendAttachment[i].alphaBlendOp = blendState.alphaOperation;
+            }
+            else
+            {
+                colorBlendAttachment[i].srcAlphaBlendFactor = blendState.sourceColor;
+                colorBlendAttachment[i].dstAlphaBlendFactor = blendState.destinationColor;
+                colorBlendAttachment[i].alphaBlendOp = blendState.colorOperation;
+            }
+        }
+    }
+    else
+    {
+        colorBlendAttachment[0] = {};
+        colorBlendAttachment[0].blendEnable = VK_FALSE;
+        colorBlendAttachment[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    }
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    colorBlending.logicOpEnable = VK_FALSE;
+    colorBlending.logicOp = VK_LOGIC_OP_COPY;
+    colorBlending.attachmentCount = creation.blendState.activeStates ? creation.blendState.activeStates : 1;
+    colorBlending.pAttachments = colorBlendAttachment;
+    colorBlending.blendConstants[0] = 0.0f;
+    colorBlending.blendConstants[1] = 0.0f;
+    colorBlending.blendConstants[2] = 0.0f;
+    colorBlending.blendConstants[3] = 0.0f;
+
+    pipelineInfo.pColorBlendState = &colorBlending;
+
+    VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depthStencil.depthWriteEnable = creation.depthStencil.depthWriteEnable ? VK_TRUE : VK_FALSE;
+    depthStencil.depthTestEnable = creation.depthStencil.depthEnable ? VK_TRUE : VK_FALSE;
+    depthStencil.depthCompareOp = creation.depthStencil.depthCompare;
+
+    pipelineInfo.pDepthStencilState = &depthStencil;
+
+    VkPipelineMultisampleStateCreateInfo multisampling = {};
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.sampleShadingEnable = VK_FALSE;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisampling.minSampleShading = 1.0f;
+    multisampling.pSampleMask = nullptr;
+    multisampling.alphaToCoverageEnable = VK_FALSE;
+    multisampling.alphaToOneEnable = VK_FALSE;
+
+    pipelineInfo.pMultisampleState = &multisampling;
+
+    VkPipelineRasterizationStateCreateInfo rasterizer{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.depthClampEnable = VK_FALSE;
+    rasterizer.rasterizerDiscardEnable = VK_FALSE;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.lineWidth = 1.0f;
+    rasterizer.cullMode = creation.rasterization.cullMode;
+    rasterizer.frontFace = creation.rasterization.frontFace;
+    rasterizer.depthBiasEnable = VK_FALSE;
+
+    pipelineInfo.pRasterizationState = &rasterizer;
+
+    VkViewport viewport = {};
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = static_cast<float>(m_swapchainWidth);
+    viewport.height = static_cast<float>(m_swapchainHeight);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+
+    VkRect2D scissor = {};
+    scissor.offset = {0, 0};
+    scissor.extent = {m_swapchainWidth, m_swapchainHeight};
+
+    VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewportState.viewportCount = 1;
+    viewportState.pViewports = &viewport;
+    viewportState.scissorCount = 1;
+    viewportState.pScissors = &scissor;
+
+    pipelineInfo.pViewportState = &viewportState;
+    pipelineInfo.renderPass = AccessRenderPass(creation.renderPass)->renderPass;
+
+    VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamicState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamicState.dynamicStateCount = sizeof(dynamicStates) / (sizeof(dynamicStates)[0]);
+    dynamicState.pDynamicStates = dynamicStates;
+
+    pipelineInfo.pDynamicState = &dynamicState;
+
+    vkCreateGraphicsPipelines(m_vulkanDevice, VK_NULL_HANDLE, 1, &pipelineInfo, m_vulkanAllocationCallbacks, &pipeline->pipeline);
     return handle;
 }
 
@@ -984,39 +803,36 @@ DescriptorSetLayoutHandle GpuDevice::CreateDescriptorSetLayout(const DescriptorS
         return handle;
 
     DescriptorSetLayout *descriptorSetLayout = AccessDescriptorSetLayout(handle);
-
-    descriptorSetLayout->numBindings = static_cast<uint16_t>(creation.bindingCount);
-    descriptorSetLayout->bindings.resize(creation.bindingCount);
-    descriptorSetLayout->vkBindings.resize(creation.bindingCount);
+    descriptorSetLayout->bindingCount = creation.bindingCount;
     descriptorSetLayout->handle = handle;
-    descriptorSetLayout->setIndex = static_cast<uint16_t>(creation.setIndex);
+    descriptorSetLayout->setIndex = creation.setIndex;
 
-    uint32_t usedBindings = 0;
+    VkDescriptorSetLayoutBinding vkBindings[kMaxDescriptorPerSet];
+
     for (uint32_t i = 0; i < creation.bindingCount; ++i)
     {
-        DescriptorBinding &binding = descriptorSetLayout->bindings[i];
         const DescriptorSetLayoutCreation::Binding &inputBinding = creation.bindings[i];
+
+        DescriptorBinding &binding = descriptorSetLayout->bindings[i];
         binding.start = inputBinding.start == UINT16_MAX ? static_cast<uint16_t>(i) : inputBinding.start;
-        binding.count = 1;
         binding.type = inputBinding.type;
         binding.name = inputBinding.name;
 
-        VkDescriptorSetLayoutBinding &vkBinding = descriptorSetLayout->vkBindings[usedBindings];
-        ++usedBindings;
-
+        VkDescriptorSetLayoutBinding &vkBinding = vkBindings[i];
+        vkBinding = {};
         vkBinding.binding = binding.start;
-        vkBinding.descriptorType = inputBinding.type;
-        vkBinding.descriptorType = vkBinding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : vkBinding.descriptorType;
+        vkBinding.descriptorType = binding.type;
         vkBinding.descriptorCount = 1;
-        vkBinding.stageFlags = VK_SHADER_STAGE_ALL;
+        vkBinding.stageFlags = VK_SHADER_STAGE_ALL_GRAPHICS;
         vkBinding.pImmutableSamplers = nullptr;
     }
 
     VkDescriptorSetLayoutCreateInfo layoutInfo = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    layoutInfo.bindingCount = usedBindings;
-    layoutInfo.pBindings = descriptorSetLayout->vkBindings.data();
+    layoutInfo.bindingCount = creation.bindingCount;
+    layoutInfo.pBindings = vkBindings;
 
-    vkCreateDescriptorSetLayout(m_vulkanDevice, &layoutInfo, m_vulkanAllocationCallbacks, &descriptorSetLayout->layout);
+    VkResult result = vkCreateDescriptorSetLayout(m_vulkanDevice, &layoutInfo, m_vulkanAllocationCallbacks, &descriptorSetLayout->layout);
+    POKE_ASSERT(result == VK_SUCCESS, "Failed to create descriptor set layout");
 
     return handle;
 }
@@ -1038,142 +854,72 @@ DescriptorSetHandle GpuDevice::CreateDescriptorSet(const DescriptorSetCreation &
     VkResult result = vkAllocateDescriptorSets(m_vulkanDevice, &allocInfo, &descriptorSet->set);
     POKE_ASSERT(result == VK_SUCCESS, "Failed to allocate a descriptor set");
 
-    descriptorSet->resources.resize(creation.resourceCount);
-    descriptorSet->samplers.resize(sizeof(creation.samplers) / (sizeof((creation.samplers)[0])));
-    descriptorSet->bindings.resize(sizeof(creation.bindings) / (sizeof((creation.bindings)[0])));
-    descriptorSet->resourceCount = creation.resourceCount;
-    descriptorSet->layout = descriptorSetLayout;
+    descriptorSet->layout = creation.layout;
 
-    VkWriteDescriptorSet descriptorWrite[8];
-    VkDescriptorBufferInfo bufferInfo[8];
-    VkDescriptorImageInfo imageInfo[8];
+    VkWriteDescriptorSet descriptorWrites[kMaxDescriptorPerSet];
+    VkDescriptorBufferInfo bufferInfos[kMaxDescriptorPerSet];
+    VkDescriptorImageInfo imageInfos[kMaxDescriptorPerSet];
 
-    Sampler *defaultSampler = AccessSampler(m_defaultSampler);
-
-    uint32_t numResources = creation.resourceCount;
-    uint32_t usedResources = 0;
-    for (uint32_t i = 0; i < numResources; ++i)
+    for (uint32_t i = 0; i < creation.resourceCount; ++i)
     {
-        uint32_t layoutBindingIndex = creation.bindings[i];
-        const DescriptorBinding &binding = descriptorSetLayout->bindings[layoutBindingIndex];
-        uint32_t j = usedResources;
-        ++usedResources;
+        const uint16_t bindingNumber = creation.bindings[i];
 
-        descriptorWrite[j] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        descriptorWrite[j].dstSet = descriptorSet->set;
-        const uint32_t bindingPoint = binding.start;
-        descriptorWrite[j].dstBinding = bindingPoint;
-        descriptorWrite[j].dstArrayElement = 0;
-        descriptorWrite[j].descriptorCount = 1;
+        const DescriptorBinding *binding = nullptr;
+        for (uint32_t b = 0; b < descriptorSetLayout->bindingCount; ++b)
+        {
+            if (descriptorSetLayout->bindings[b].start == bindingNumber)
+            {
+                binding = &descriptorSetLayout->bindings[b];
+                break;
+            }
+        }
+        POKE_ASSERT(binding != nullptr, "Binding not found in the descriptor set layout");
 
-        switch (binding.type)
+        VkWriteDescriptorSet &write = descriptorWrites[i];
+        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = descriptorSet->set;
+        write.dstBinding = bindingNumber;
+        write.dstArrayElement = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = binding->type;
+
+        switch (binding->type)
         {
         case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
         {
-            descriptorWrite[j].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            Texture *texture = AccessTexture({creation.resources[i]});
+            SamplerHandle samplerHandle = IsValid(creation.samplers[i]) ? creation.samplers[i] : m_defaultSampler;
 
-            TextureHandle textureHandle = {creation.resources[j]};
-            Texture *textureData = AccessTexture(textureHandle);
+            imageInfos[i].sampler = AccessSampler(samplerHandle)->sampler;
+            imageInfos[i].imageView = texture->view;
+            imageInfos[i].imageLayout = TextureFormat::HasDepthOrStencil(texture->format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-            imageInfo[j].sampler = defaultSampler->sampler;
-            if (textureData->sampler)
-                imageInfo[j].sampler = textureData->sampler->sampler;
-
-            if (creation.samplers[i].index != k_invalidIndex)
-            {
-                Sampler *sampler = AccessSampler({creation.samplers[i]});
-                imageInfo[j].sampler = sampler->sampler;
-            }
-
-            imageInfo[j].imageLayout = TextureFormat::HasDepthOrStencil(textureData->format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            imageInfo[j].imageView = textureData->view;
-
-            descriptorWrite[j].pImageInfo = &imageInfo[j];
-
-            break;
-        }
-
-        case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
-        {
-            descriptorWrite[j].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-
-            TextureHandle textureHandle = {creation.resources[j]};
-            Texture *textureData = AccessTexture(textureHandle);
-
-            imageInfo[j].sampler = nullptr;
-            imageInfo[j].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-            imageInfo[j].imageView = textureData->view;
-
-            descriptorWrite[j].pImageInfo = &imageInfo[j];
-
+            write.pImageInfo = &imageInfos[i];
             break;
         }
 
         case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
         {
-            BufferHandle bufferHandle = {creation.resources[i]};
-            Buffer *buffer = AccessBuffer(bufferHandle);
+            Buffer *buffer = AccessBuffer({creation.resources[i]});
 
-            descriptorWrite[j].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            descriptorWrite[j].descriptorType = buffer->usage == ResourceUsageType::Dynamic ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            bufferInfos[i].buffer = buffer->buffer;
+            bufferInfos[i].offset = 0;
+            bufferInfos[i].range = buffer->size;
 
-            if (buffer->parentHandle.index != k_invalidIndex)
-            {
-                Buffer *parenteBuffer = AccessBuffer(buffer->parentHandle);
-                bufferInfo[j].buffer = parenteBuffer->buffer;
-            }
-            else
-                bufferInfo[j].buffer = buffer->buffer;
-
-            bufferInfo[j].offset = 0;
-            bufferInfo[j].range = buffer->size;
-
-            descriptorWrite[j].pBufferInfo = &bufferInfo[j];
-
-            break;
-        }
-
-        case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
-        {
-            BufferHandle bufferHandle = {creation.resources[i]};
-            Buffer *buffer = AccessBuffer(bufferHandle);
-
-            descriptorWrite[j].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-
-            if (buffer->parentHandle.index != k_invalidIndex)
-            {
-                Buffer *parenteBuffer = AccessBuffer(buffer->parentHandle);
-                bufferInfo[j].buffer = parenteBuffer->buffer;
-            }
-            else
-                bufferInfo[j].buffer = buffer->buffer;
-
-            bufferInfo[j].offset = 0;
-            bufferInfo[j].range = buffer->size;
-
-            descriptorWrite[j].pBufferInfo = &bufferInfo[j];
+            write.pBufferInfo = &bufferInfos[i];
 
             break;
         }
 
         default:
         {
-            POKE_ASSERT(false, "Resource type {0} not supported in descriptor set creation", static_cast<uint32_t>(binding.type));
+            POKE_ASSERT(false, "Descriptor type not supported");
             break;
         }
         }
     }
 
-    numResources = usedResources;
-
-    for (uint32_t i = 0; i < creation.resourceCount; ++i)
-    {
-        descriptorSet->resources[i] = creation.resources[i];
-        descriptorSet->samplers[i] = creation.samplers[i];
-        descriptorSet->bindings[i] = creation.bindings[i];
-    }
-
-    vkUpdateDescriptorSets(m_vulkanDevice, numResources, descriptorWrite, 0, nullptr);
+    vkUpdateDescriptorSets(m_vulkanDevice, creation.resourceCount, descriptorWrites, 0, nullptr);
 
     return handle;
 }
@@ -1336,98 +1082,6 @@ const RenderPass *GpuDevice::AccessRenderPass(RenderPassHandle handle) const
     return reinterpret_cast<const RenderPass *>(m_renderPasses.AccessResource(handle.index));
 }
 
-void GpuDevice::QueryBuffer(BufferHandle buffer, BufferDescription &description) const
-{
-    if (buffer.index != k_invalidIndex)
-    {
-        const Buffer *vBuffer = AccessBuffer(buffer);
-        description.name = vBuffer->name;
-        description.size = vBuffer->size;
-        description.typeFlags = vBuffer->typeFlags;
-        description.usage = vBuffer->usage;
-        description.parentHandle = vBuffer->parentHandle;
-        description.nativeHandle = (void *)&vBuffer->buffer;
-    }
-}
-
-void GpuDevice::QueryTexture(TextureHandle texture, TextureDescription &description) const
-{
-    if (texture.index != k_invalidIndex)
-    {
-        const Texture *vTexture = AccessTexture(texture);
-        description.name = vTexture->name;
-        description.width = vTexture->width;
-        description.height = vTexture->height;
-        description.depth = vTexture->depth;
-        description.format = vTexture->format;
-        description.mipmaps = vTexture->mipmaps;
-        description.type = vTexture->type;
-        description.renderTarget = (vTexture->flags & TextureFlags::RenderTargetMask) == TextureFlags::RenderTargetMask;
-        description.computeAccess = (vTexture->flags & TextureFlags::ComputeMask) == TextureFlags::ComputeMask;
-        description.nativeHandle = (void *)&vTexture->image;
-    }
-}
-
-void GpuDevice::QuerySampler(SamplerHandle sampler, SamplerDescription &description) const
-{
-    if (sampler.index != k_invalidIndex)
-    {
-        const Sampler *vSampler = AccessSampler(sampler);
-        description.name = vSampler->name;
-        description.addressU = vSampler->addressU;
-        description.addressV = vSampler->addressV;
-        description.addressW = vSampler->addressW;
-        description.minFilter = vSampler->minFilter;
-        description.magFilter = vSampler->magFilter;
-        description.mipmapMode = vSampler->mipmapMode;
-    }
-}
-
-void GpuDevice::QueryDescriptorSetLayout(DescriptorSetLayoutHandle setLayout, DescriptorSetLayoutDescription &description) const
-{
-    if (setLayout.index != k_invalidIndex)
-    {
-        const DescriptorSetLayout *vSetLayout = AccessDescriptorSetLayout(setLayout);
-        const uint32_t numBindings = vSetLayout->numBindings;
-        for (size_t i = 0; i < numBindings; ++i)
-        {
-            description.bindings[i].type = vSetLayout->bindings[i].type;
-            description.bindings[i].name = vSetLayout->bindings[i].name;
-        }
-
-        description.activeBindingsCount = vSetLayout->numBindings;
-    }
-}
-
-void GpuDevice::QueryDescriptorSet(DescriptorSetHandle set, DescriptorSetDescription &description) const
-{
-    if (set.index != k_invalidIndex)
-    {
-        const DescriptorSet *vSet = AccessDescriptorSet(set);
-        description.activeResourcesCount = vSet->resourceCount;
-    }
-}
-
-void GpuDevice::QueryPipeline(PipelineHandle pipeline, PipelineDescription &description) const
-{
-    if (pipeline.index != k_invalidIndex)
-    {
-        const Pipeline *vPipeline = AccessPipeline(pipeline);
-        description.shader = vPipeline->shaderState;
-    }
-}
-
-void GpuDevice::UpdateDescriptorSet(DescriptorSetHandle set)
-{
-    if (set.index < m_descriptorSets.m_poolSize)
-    {
-        DescriptorSetUpdate newUpdate = {set, m_currentFrame};
-        m_descriptorSetUpdates.push_back(newUpdate);
-    }
-    else
-        POKE_CORE_ERROR("[GpuDevice] Invalid descriptor set handle {0} for update", set.index);
-}
-
 void GpuDevice::PushMarker(VkCommandBuffer commandBuffer, const char *name)
 {
     VkDebugUtilsLabelEXT label = {VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT};
@@ -1447,7 +1101,7 @@ void GpuDevice::PopMarker(VkCommandBuffer commandBuffer)
 void GpuDevice::DestroyBufferInstant(ResourceHandle buffer)
 {
     Buffer *vBuffer = reinterpret_cast<Buffer *>(m_buffers.AccessResource(buffer));
-    if (vBuffer && vBuffer->parentHandle.index == k_invalidBuffer.index)
+    if (vBuffer)
         vmaDestroyBuffer(m_vmaAllocator, vBuffer->buffer, vBuffer->allocation);
     m_buffers.ReleaseResource(buffer);
 }
@@ -1516,7 +1170,7 @@ void GpuDevice::DestroyDescriptorSetInstant(ResourceHandle descriptorSet)
     m_descriptorSets.ReleaseResource(descriptorSet);
 }
 
-void GpuDevice::DestroySamplerImmediate(ResourceHandle sampler)
+void GpuDevice::DestroySamplerInstant(ResourceHandle sampler)
 {
     Sampler *vSampler = reinterpret_cast<Sampler *>(m_samplers.AccessResource(sampler));
     if (vSampler)
@@ -1524,24 +1178,7 @@ void GpuDevice::DestroySamplerImmediate(ResourceHandle sampler)
     m_samplers.ReleaseResource(sampler);
 }
 
-VkRenderPass GpuDevice::GetVulkanRenderPass(const RenderPassOutput &output, const char *name)
-{
-    if (s_renderPassCache.find(output) != s_renderPassCache.end())
-        return s_renderPassCache[output];
-
-    // else create a new render pass
-}
-
-const RenderPassOutput &GpuDevice::GetRenderPassOutput(RenderPassHandle renderPass) const
-{
-    const RenderPass *vRenderPass = AccessRenderPass(renderPass);
-    return vRenderPass->output;
-}
-
 void GpuDevice::AdvanceFrameCounters()
 {
-    m_previousFrame = m_currentFrame;
-    m_currentFrame = (m_currentFrame + 1) % m_vulkanSwapchainImageCount;
-
-    ++m_absoluteFrame;
+    m_currentFrame = (m_currentFrame + 1) % kMaxFramesInFlight;
 }
