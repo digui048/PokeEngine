@@ -1,6 +1,8 @@
 #include "GpuResourcePool.h"
 #include "GpuHandles.h"
 
+#include "Poke/Core/Assert.h"
+
 using namespace Poke;
 
 void ResourcePool::Init(uint32_t poolSize, uint32_t resourceSize)
@@ -62,14 +64,18 @@ void ResourcePool::FreeAllResources()
 
 void *ResourcePool::AccessResource(uint32_t index)
 {
-    if (index != k_invalidIndex)
-        return &m_memory[index * m_resourceSize];
-    return nullptr;
+    if (index == k_invalidIndex)
+        return nullptr;
+
+    POKE_ASSERT(index < m_poolSize, "Resource index out of range");
+    return &m_memory[index * m_resourceSize];
 }
 
 const void *ResourcePool::AccessResource(uint32_t index) const
 {
-    if (index != k_invalidIndex)
-        return &m_memory[index * m_resourceSize];
-    return nullptr;
+    if (index == k_invalidIndex)
+        return nullptr;
+
+    POKE_ASSERT(index < m_poolSize, "Resource index out of range");
+    return &m_memory[index * m_resourceSize];
 }

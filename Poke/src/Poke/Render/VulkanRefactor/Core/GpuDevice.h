@@ -127,10 +127,6 @@ namespace Poke
         void PopMarker(VkCommandBuffer commandBuffer);
 
     private:
-        // Deferred destruction
-        void QueueDeletion(ResourceUpdate type, uint32_t resourceIndex);
-        void ProcessDeferredDeletions(uint32_t frameIndex);
-
         // Instant destruction
         void DestroyBufferInstant(ResourceHandle buffer);
         void DestroyTextureInstant(ResourceHandle texture);
@@ -154,6 +150,11 @@ namespace Poke
         void CreateSwapchain();
         void DestroySwapchain();
         void ResizeSwapchain();
+
+        // Deferred destruction
+        void QueueDeletion(ResourceDeletionType::Enum type, ResourceHandle handle);
+        void ProcessDeferredDeletions(uint32_t frameIndex);
+        void DestroyResourceInstant(ResourceDeletionType::Enum type, ResourceHandle handle);
 
     private:
         // Device state
@@ -183,7 +184,7 @@ namespace Poke
         std::vector<CommandBuffer *> m_queuedCommandBuffers;
 
         // Frame management
-        uint32_t m_currentFrame;
+        uint32_t m_currentFrame = 0;
         uint32_t m_vulkanImageIndex;
         bool m_resized = false;
         PresentMode::Enum m_presentMode = PresentMode::VSync;
@@ -222,7 +223,7 @@ namespace Poke
         // Validation layers
         VkAllocationCallbacks *m_vulkanAllocationCallbacks;
         VkDebugUtilsMessengerEXT m_vulkanDebugMessenger;
-        bool m_debugUtilsExtensionPresent;
+        bool m_debugUtilsExtensionPresent = false;
     };
 }
 

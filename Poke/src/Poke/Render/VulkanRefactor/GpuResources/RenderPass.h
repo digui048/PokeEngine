@@ -13,7 +13,7 @@ namespace Poke
     struct RenderPass
     {
         VkRenderPass renderPass;
-        VkFramebuffer framebuffer;
+        VkFramebuffer framebuffer = VK_NULL_HANDLE;
 
         TextureHandle outputTextures[kMaxImageOutputs];
         TextureHandle depthTexture{};

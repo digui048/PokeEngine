@@ -1182,3 +1182,72 @@ void GpuDevice::AdvanceFrameCounters()
 {
     m_currentFrame = (m_currentFrame + 1) % kMaxFramesInFlight;
 }
+
+void GpuDevice::QueueDeletion(ResourceDeletionType::Enum type, ResourceHandle handle)
+{
+    if (!IsValid(handle))
+        return;
+
+    m_resourceDeletionQueue.push_back({type, handle, m_currentFrame});
+}
+
+void GpuDevice::ProcessDeferredDeletions(uint32_t frameIndex)
+{
+    int32_t size = static_cast<int32_t>(m_resourceDeletionQueue.size()) - 1;
+
+    for (int32_t i = size; i >= 0; --i)
+    {
+        const ResourceUpdate &deletion = m_resourceDeletionQueue[i];
+        if (deletion.currentFrame != frameIndex)
+            continue;
+
+        DestroyResourceInstant(deletion.type, deletion.handle);
+
+        m_resourceDeletionQueue[i] = m_resourceDeletionQueue.back();
+        m_resourceDeletionQueue.pop_back();
+    }
+}
+
+void GpuDevice::DestroyResourceInstant(ResourceDeletionType::Enum type, ResourceHandle handle)
+{
+    switch (type)
+    {
+    case ResourceDeletionType::Buffer:
+        DestroyBufferInstant(handle);
+        break;
+    case ResourceDeletionType::Texture:
+        DestroyTextureInstant(handle);
+        break;
+    case ResourceDeletionType::Pipeline:
+        DestroyPipelineInstant(handle);
+        break;
+    case ResourceDeletionType::Sampler:
+        DestroySamplerInstant(handle);
+        break;
+    case ResourceDeletionType::DescriptorSetLayout:
+        DestroyDescriptorSetLayoutInstant(handle);
+        break;
+    case ResourceDeletionType::DescriptorSet:
+        DestroyDescriptorSetInstant(handle);
+        break;
+    case ResourceDeletionType::RenderPass:
+        DestroyRenderPassInstant(handle);
+        break;
+    case ResourceDeletionType::ShaderState:
+        DestroyShaderStateInstant(handle);
+        break;
+    default: POKE_ASSERT(false, "Unknown resource type in the deletion queue"); break;
+    }
+}
+
+void GpuDevice::SetResourceName(VkObjectType objectType, uint64_t objectHandle, const char *name)
+{
+    if (!m_debugUtilsExtensionPresent || name == nullptr)
+        return;
+
+    VkDebugUtilsObjectNameInfoEXT nameInfo = {VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT};
+    nameInfo.objectType = objectType;
+    nameInfo.objectHandle = objectHandle;
+    nameInfo.pObjectName = name;
+    pfnSetDebugUtilsObjectNameEXT(m_vulkanDevice, &nameInfo);
+}
